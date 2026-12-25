@@ -140,8 +140,11 @@ export const api = {
     apiRequest<{ games: GameHubStatus[]; history: any[]; achievements: AchievementItem[] }>(
       "/games/hub"
     ),
-  startGame: (subject_id: number) =>
-    apiRequest<any>("/games/start", { method: "POST", body: JSON.stringify({ subject_id }) }),
+  startGame: (subject_id: number, difficulty = 1) =>
+    apiRequest<any>("/games/start", {
+      method: "POST",
+      body: JSON.stringify({ subject_id, difficulty }),
+    }),
   answerGame: (sessionId: number, item_id: number, answer: string) =>
     apiRequest<any>(`/games/${sessionId}/answer`, {
       method: "POST",
@@ -150,9 +153,75 @@ export const api = {
   finishGame: (sessionId: number) =>
     apiRequest<any>(`/games/${sessionId}/finish`, { method: "POST" }),
 
+  // Brain Break - Fun Zone
+  getBrainBreakHub: () => apiRequest<any>("/games/brain-break/hub"),
+  startBrainBreak: (payload: { difficulty?: number; target_questions?: number; category?: string | null }) =>
+    apiRequest<any>("/games/brain-break/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  answerBrainBreak: (sessionId: number, item_id: number, answer: string) =>
+    apiRequest<any>(`/games/brain-break/${sessionId}/answer`, {
+      method: "POST",
+      body: JSON.stringify({ item_id, answer }),
+    }),
+
+  // Lottie Buddy1 Chatbot
+  chatbotMeta: () => apiRequest<any>("/chatbot/meta"),
+  chatbotConversations: () => apiRequest<any[]>("/chatbot/conversations"),
+  chatbotGetConversation: (id: number) => apiRequest<any>(`/chatbot/conversations/${id}`),
+  chatbotCreateConversation: (payload: { title?: string; subject_name?: string | null }) =>
+    apiRequest<any>("/chatbot/conversations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  chatbotDeleteConversation: (id: number) =>
+    apiRequest<any>(`/chatbot/conversations/${id}`, { method: "DELETE" }),
+  chatbotSendMessage: (payload: {
+    message: string;
+    conversation_id?: number | null;
+    subject_name?: string | null;
+  }) =>
+    apiRequest<any>("/chatbot/message", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Student Reviews
+  myReviews: () => apiRequest<any[]>("/reviews/mine"),
+  submitReview: (payload: {
+    rating: number;
+    category: string;
+    subject_name?: string | null;
+    comment: string;
+  }) =>
+    apiRequest<any>("/reviews", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Version History & Syllabus Monitoring
+  currentVersion: () => apiRequest<any>("/versions/current"),
+  adminAppVersions: () => apiRequest<any>("/versions/app"),
+  adminLottieVersions: () => apiRequest<any>("/versions/lottie-buddy"),
+  adminUploadLottieAsset: (formData: FormData) =>
+    apiRequest<any>("/versions/lottie-buddy/upload", { method: "POST", body: formData }),
+  adminSyllabusVersions: () => apiRequest<any>("/versions/syllabus"),
+  adminCheckSyllabus: () => apiRequest<any>("/versions/syllabus/check", { method: "POST" }),
+
   // Admin
   adminOverview: () => apiRequest<any>("/admin/overview"),
   adminStudents: () => apiRequest<any[]>("/admin/students"),
+  adminActivity: () => apiRequest<any>("/admin/activity"),
+  adminPerformanceAnalytics: () => apiRequest<any>("/admin/performance-analytics"),
+  adminReviews: () => apiRequest<any>("/admin/reviews"),
+  adminUpdateReview: (id: number, payload: { admin_reply?: string; is_flagged?: boolean }) =>
+    apiRequest<any>(`/admin/reviews/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  adminChatbotAnalytics: () => apiRequest<any>("/admin/chatbot-analytics"),
+  adminSystemMonitoring: () => apiRequest<any>("/admin/system-monitoring"),
   adminPapers: () => apiRequest<any[]>("/admin/papers"),
   adminQuestions: (statusFilter?: string, subjectId?: number) => {
     const params = new URLSearchParams();

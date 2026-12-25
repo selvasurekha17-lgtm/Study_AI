@@ -1,0 +1,13 @@
+.decrypted-text-wrapper {
+  display: inline-block;
+  white-space: pre-wrap;
+}
+
+.decrypted-char-revealed {
+  color: inherit;
+}
+
+.decrypted-char-encrypted {
+  color: #38bdf8;
+  opacity: 0.78;
+}

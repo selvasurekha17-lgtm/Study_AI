@@ -8,10 +8,13 @@ from app.database import get_db
 from app.models.curriculum import Subject
 from app.models.game import Achievement, GameSession, StudentAchievement
 from app.models.user import User
-from app.schemas import GameAnswerRequest, StartGameRequest
+from app.schemas import GameAnswerRequest, StartBrainBreakRequest, StartGameRequest
 from app.services.game_service import (
+    answer_brain_break,
     finish_game_session,
+    get_brain_break_status,
     get_subject_game_status,
+    start_brain_break_session,
     start_game_session,
     submit_game_answer,
 )
@@ -85,7 +88,7 @@ def start_game(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return start_game_session(db, current_user.id, payload.subject_id)
+    return start_game_session(db, current_user.id, payload.subject_id, payload.difficulty)
 
 
 @router.post("/{session_id}/answer")
@@ -105,3 +108,37 @@ def finish_game(
     current_user: User = Depends(get_current_user),
 ):
     return finish_game_session(db, current_user.id, session_id)
+
+
+# ---- Brain Break - Fun Zone (separate from CBSE subjects) ----
+@router.get("/brain-break/hub")
+def brain_break_hub(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_brain_break_status(db, current_user.id)
+
+
+@router.post("/brain-break/start")
+def brain_break_start(
+    payload: StartBrainBreakRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return start_brain_break_session(
+        db,
+        current_user.id,
+        difficulty=payload.difficulty,
+        target_questions=payload.target_questions,
+        category=payload.category,
+    )
+
+
+@router.post("/brain-break/{session_id}/answer")
+def brain_break_answer(
+    session_id: int,
+    payload: GameAnswerRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return answer_brain_break(db, current_user.id, session_id, payload.item_id, payload.answer)

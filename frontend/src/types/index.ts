@@ -231,6 +231,8 @@ export interface GameHubStatus {
   game_name: string;
   accent_color: string;
   available_items: number;
+  unseen_items?: number;
+  difficulty_counts?: { easy: number; medium: number; hard: number };
   is_locked: boolean;
   cooldown_remaining_seconds: number;
   cooldown_until: string | null;

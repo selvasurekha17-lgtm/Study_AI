@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, ai, analytics, auth, curriculum, games, tests
+from app.api import admin, ai, analytics, auth, chatbot, curriculum, games, reviews, tests, version
 from app.config import settings
 from app.core.rate_limit import RateLimitMiddleware
 from app.database import Base, SessionLocal, engine
@@ -16,14 +16,21 @@ import app.models  # noqa: F401 - register all tables
 async def lifespan(_app: FastAPI):
     # Ensure database schema exists (Alembic migrations are also provided for PostgreSQL)
     Base.metadata.create_all(bind=engine)
-    if settings.SEED_DEMO_DATA:
-        from app.seed.seed_data import seed_database
+    db = SessionLocal()
+    try:
+        if settings.SEED_DEMO_DATA:
+            from app.seed.seed_data import seed_database
 
-        db = SessionLocal()
-        try:
             seed_database(db)
-        finally:
-            db.close()
+        # Always ensure expanded game pool, real app version, and Lottie asset metadata are synced
+        from app.seed.expanded_games import seed_expanded_games
+        from app.services.version_service import sync_app_version, sync_lottie_buddy_asset
+
+        seed_expanded_games(db)
+        sync_app_version(db)
+        sync_lottie_buddy_asset(db)
+    finally:
+        db.close()
     yield
 
 
@@ -71,8 +78,11 @@ def health_check():
 prefix = settings.API_V1_PREFIX
 app.include_router(auth.router, prefix=prefix)
 app.include_router(ai.router, prefix=prefix)
+app.include_router(chatbot.router, prefix=prefix)
 app.include_router(curriculum.router, prefix=prefix)
 app.include_router(tests.router, prefix=prefix)
 app.include_router(analytics.router, prefix=prefix)
 app.include_router(games.router, prefix=prefix)
+app.include_router(reviews.router, prefix=prefix)
+app.include_router(version.router, prefix=prefix)
 app.include_router(admin.router, prefix=prefix)

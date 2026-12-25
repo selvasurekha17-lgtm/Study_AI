@@ -4,20 +4,32 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import func
+from pydantic import BaseModel, Field
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload
 
 from pathlib import Path
+from app.ai.ai_service import get_ai_configuration_status
 from app.ai.answer_key_service import batch_generate_missing_answer_keys, compute_question_content_hash
 from app.ai.cbse_pdf_importer import import_cbse_papers_from_data_dir
+from app.ai.ocr_service import _resolve_tesseract_cmd
 from app.ai.pdf_extractor import extract_raw_text_from_pdf, parse_questions_from_text
 from app.api.deps import log_audit, require_admin
+from app.config import BASE_DIR, settings
 from app.core.uploads import ALLOWED_PAPER_EXTENSIONS, save_validated_upload
 from app.database import get_db
+from app.models.chatbot import ChatConversation, ChatMessage
 from app.models.curriculum import Chapter, Subject
 from app.models.evaluation import Evaluation
 from app.models.exam import StudentAnswer, Test
 from app.models.game import GameSession
+from app.models.game_ext import BrainBreakSession
+from app.models.platform import (
+    LottieBuddyVersion,
+    StudentLoginSession,
+    StudentReview,
+    SyllabusVersion,
+)
 from app.models.question import (
     MarkingPoint,
     MarkingScheme,
@@ -32,6 +44,7 @@ from app.schemas import (
     AdminReviewEvaluationRequest,
     AdminSubjectCreate,
 )
+from app.services.version_service import get_real_app_version
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
@@ -56,6 +69,13 @@ def admin_overview(
     avg_score_val = db.query(func.avg(Test.percentage)).filter(Test.status == "evaluated").scalar()
 
     recent_audit = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(15).all()
+    total_chat_messages = db.query(ChatMessage).filter(ChatMessage.role == "user").count()
+    failed_chat_requests = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.role == "assistant", ChatMessage.status == "error")
+        .count()
+    )
+    total_reviews = db.query(StudentReview).count()
     return {
         "total_students": total_students,
         "total_tests_evaluated": total_tests,
@@ -67,6 +87,10 @@ def admin_overview(
         "flagged_evaluations": flagged_evals,
         "question_papers_uploaded": papers_count,
         "total_game_sessions": db.query(GameSession).count(),
+        "total_brain_break_sessions": db.query(BrainBreakSession).count(),
+        "total_chat_messages": total_chat_messages,
+        "failed_chat_requests": failed_chat_requests,
+        "total_reviews": total_reviews,
         "recent_activity": [
             {
                 "id": a.id,
@@ -618,3 +642,339 @@ def resolve_flagged_evaluation(
         request,
     )
     return {"evaluation_id": ev.id, "awarded_marks": ev.awarded_marks, "status": "resolved"}
+
+
+# ==============================================================================
+# EXTENDED ADMIN DASHBOARD ENDPOINTS (Real DB Records Only)
+# ==============================================================================
+
+class AdminReviewReplyRequest(BaseModel):
+    admin_reply: str | None = Field(default=None, max_length=2000)
+    is_flagged: bool | None = None
+
+
+@router.get("/activity")
+def admin_student_activity(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    students = (
+        db.query(User)
+        .filter(User.role == UserRole.STUDENT.value)
+        .order_by(User.created_at.desc())
+        .all()
+    )
+    rows = []
+    for s in students:
+        sessions = (
+            db.query(StudentLoginSession)
+            .filter(StudentLoginSession.user_id == s.id)
+            .order_by(StudentLoginSession.login_at.desc())
+            .all()
+        )
+        distinct_days: set[str] = set()
+        for sess in sessions:
+            if sess.login_at:
+                distinct_days.add(sess.login_at.date().isoformat())
+        # Also include evaluated test dates & chat dates as real active days
+        test_dates = (
+            db.query(Test.submitted_at)
+            .filter(Test.student_id == s.id, Test.submitted_at.isnot(None))
+            .all()
+        )
+        for (dt,) in test_dates:
+            if dt:
+                distinct_days.add(dt.date().isoformat())
+        chat_dates = (
+            db.query(ChatMessage.created_at)
+            .filter(ChatMessage.student_id == s.id, ChatMessage.role == "user")
+            .all()
+        )
+        for (dt,) in chat_dates:
+            if dt:
+                distinct_days.add(dt.date().isoformat())
+
+        last_login = (
+            sessions[0].login_at
+            if sessions
+            else s.last_login_at
+        )
+        last_active_candidates = [dt for dt in (
+            sessions[0].last_active_at if sessions else None,
+            s.last_login_at,
+        ) if dt is not None]
+        last_active = max(last_active_candidates) if last_active_candidates else None
+
+        rows.append(
+            {
+                "student_id": s.id,
+                "full_name": s.full_name,
+                "email": s.email,
+                "is_active": s.is_active,
+                "login_count": len(sessions),
+                "distinct_active_days": len(distinct_days),
+                "last_login_at": last_login.isoformat() if last_login else None,
+                "last_active_at": last_active.isoformat() if last_active else None,
+                "tests_completed": db.query(Test)
+                .filter(Test.student_id == s.id, Test.status == "evaluated")
+                .count(),
+                "chat_messages_sent": len(chat_dates),
+                "game_sessions": db.query(GameSession)
+                .filter(GameSession.student_id == s.id)
+                .count(),
+                "brain_break_sessions": db.query(BrainBreakSession)
+                .filter(BrainBreakSession.student_id == s.id)
+                .count(),
+            }
+        )
+
+    recent_logins = (
+        db.query(StudentLoginSession)
+        .order_by(StudentLoginSession.login_at.desc())
+        .limit(25)
+        .all()
+    )
+    user_map = {u.id: u.full_name for u in db.query(User).all()}
+    return {
+        "students": rows,
+        "recent_sessions": [
+            {
+                "id": l.id,
+                "user_name": user_map.get(l.user_id, f"User #{l.user_id}"),
+                "login_at": l.login_at.isoformat() if l.login_at else None,
+                "last_active_at": l.last_active_at.isoformat() if l.last_active_at else None,
+                "logout_at": l.logout_at.isoformat() if l.logout_at else None,
+                "ip_address": l.ip_address,
+            }
+            for l in recent_logins
+        ],
+    }
+
+
+@router.get("/performance-analytics")
+def admin_performance_analytics(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    subjects = db.query(Subject).order_by(Subject.display_order).all()
+    subj_stats = []
+    for s in subjects:
+        eval_tests = (
+            db.query(Test)
+            .filter(Test.subject_id == s.id, Test.status == "evaluated")
+            .all()
+        )
+        pcts = [float(t.percentage or 0.0) for t in eval_tests]
+        subj_stats.append(
+            {
+                "subject_id": s.id,
+                "subject_name": s.name,
+                "accent_color": s.accent_color,
+                "tests_count": len(eval_tests),
+                "average_score": round(sum(pcts) / len(pcts), 1) if pcts else 0.0,
+                "highest_score": round(max(pcts), 1) if pcts else 0.0,
+                "lowest_score": round(min(pcts), 1) if pcts else 0.0,
+            }
+        )
+
+    all_eval = db.query(Test.percentage).filter(Test.status == "evaluated").all()
+    bands = [
+        {"range": "0-25%", "count": 0},
+        {"range": "26-40%", "count": 0},
+        {"range": "41-60%", "count": 0},
+        {"range": "61-80%", "count": 0},
+        {"range": "81-100%", "count": 0},
+    ]
+    for (p,) in all_eval:
+        val = float(p or 0.0)
+        if val <= 25:
+            bands[0]["count"] += 1
+        elif val <= 40:
+            bands[1]["count"] += 1
+        elif val <= 60:
+            bands[2]["count"] += 1
+        elif val <= 80:
+            bands[3]["count"] += 1
+        else:
+            bands[4]["count"] += 1
+
+    return {
+        "total_evaluated_tests": len(all_eval),
+        "subject_performance": subj_stats,
+        "score_distribution": bands,
+    }
+
+
+@router.get("/reviews")
+def admin_list_reviews(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    rows = db.query(StudentReview).order_by(StudentReview.created_at.desc()).all()
+    user_map = {u.id: u.full_name for u in db.query(User).all()}
+    avg_rating = (
+        round(sum(r.rating for r in rows) / len(rows), 2) if rows else 0.0
+    )
+    return {
+        "total_reviews": len(rows),
+        "average_rating": avg_rating,
+        "reviews": [
+            {
+                "id": r.id,
+                "student_id": r.student_id,
+                "student_name": user_map.get(r.student_id, f"Student #{r.student_id}"),
+                "rating": r.rating,
+                "category": r.category,
+                "subject_name": r.subject_name,
+                "comment": r.comment,
+                "admin_reply": r.admin_reply,
+                "is_flagged": r.is_flagged,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.patch("/reviews/{review_id}")
+def admin_update_review(
+    review_id: int,
+    payload: AdminReviewReplyRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    rec = db.query(StudentReview).filter(StudentReview.id == review_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Review not found.")
+    if payload.admin_reply is not None:
+        rec.admin_reply = payload.admin_reply.strip() or None
+    if payload.is_flagged is not None:
+        rec.is_flagged = payload.is_flagged
+    db.commit()
+    log_audit(db, admin.id, "review_moderated", "student_review", rec.id, request=request)
+    return {"id": rec.id, "admin_reply": rec.admin_reply, "is_flagged": rec.is_flagged}
+
+
+@router.get("/chatbot-analytics")
+def admin_chatbot_analytics(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    total_convs = db.query(ChatConversation).count()
+    user_msgs = db.query(ChatMessage).filter(ChatMessage.role == "user").all()
+    bot_ok = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.role == "assistant", ChatMessage.status == "ok")
+        .all()
+    )
+    bot_err = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.role == "assistant", ChatMessage.status == "error")
+        .all()
+    )
+    latencies = [m.latency_ms for m in bot_ok if m.latency_ms is not None]
+    avg_latency = round(sum(latencies) / len(latencies), 0) if latencies else 0
+
+    by_subject: dict[str, int] = {}
+    for m in user_msgs:
+        key = m.subject_name or "General"
+        by_subject[key] = by_subject.get(key, 0) + 1
+
+    err_breakdown: dict[str, int] = {}
+    for m in bot_err:
+        key = m.error_code or "unknown"
+        err_breakdown[key] = err_breakdown.get(key, 0) + 1
+
+    recent_errors = [
+        {
+            "id": m.id,
+            "error_code": m.error_code,
+            "message": m.content[:200],
+            "model": m.model,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in sorted(bot_err, key=lambda x: x.created_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)[:10]
+    ]
+
+    return {
+        "total_conversations": total_convs,
+        "total_user_messages": len(user_msgs),
+        "successful_responses": len(bot_ok),
+        "failed_requests": len(bot_err),
+        "avg_response_time_ms": int(avg_latency),
+        "unique_students": len({m.student_id for m in user_msgs}),
+        "subject_breakdown": [
+            {"subject": k, "count": v}
+            for k, v in sorted(by_subject.items(), key=lambda x: x[1], reverse=True)
+        ],
+        "error_breakdown": err_breakdown,
+        "recent_errors": recent_errors,
+    }
+
+
+@router.get("/system-monitoring")
+def admin_system_monitoring(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    db_ok = True
+    db_error = None
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        db_ok = False
+        db_error = str(exc)[:200]
+
+    db_size_bytes = None
+    if settings.is_sqlite:
+        raw_path = settings.DATABASE_URL.replace("sqlite:///", "", 1)
+        p = Path(raw_path)
+        if not p.is_absolute():
+            p = (BASE_DIR / p).resolve()
+        if p.exists():
+            db_size_bytes = p.stat().st_size
+
+    ai_status = get_ai_configuration_status()
+    gemini_key_present = bool((settings.GEMINI_API_KEY or "").strip())
+    tesseract_path = _resolve_tesseract_cmd()
+    ocr_status = {
+        "configured_engine": settings.OCR_ENGINE,
+        "gemini_vision_key_present": gemini_key_present,
+        "tesseract_detected": bool(tesseract_path),
+    }
+
+    app_ver = get_real_app_version()
+    active_lottie = (
+        db.query(LottieBuddyVersion)
+        .filter(LottieBuddyVersion.is_active.is_(True))
+        .order_by(LottieBuddyVersion.created_at.desc())
+        .first()
+    )
+    active_syllabus = (
+        db.query(SyllabusVersion)
+        .order_by(SyllabusVersion.created_at.desc())
+        .first()
+    )
+
+    return {
+        "backend_status": "healthy",
+        "environment": settings.ENVIRONMENT,
+        "app_version": app_ver,
+        "database": {
+            "status": "connected" if db_ok else "error",
+            "dialect": "sqlite" if settings.is_sqlite else "postgresql",
+            "size_kb": round(db_size_bytes / 1024, 1) if db_size_bytes is not None else None,
+            "error": db_error,
+        },
+        "gemini_api": {
+            "key_configured": gemini_key_present,
+            "model": settings.GEMINI_MODEL,
+            "provider_setting": settings.LLM_PROVIDER,
+            "ai_evaluation_status": ai_status.get("status"),
+        },
+        "ocr": ocr_status,
+        "active_lottie_version": active_lottie.version_number if active_lottie else None,
+        "active_syllabus_status": active_syllabus.update_status if active_syllabus else "pending_check",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }

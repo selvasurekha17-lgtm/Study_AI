@@ -20,12 +20,15 @@ import { AppShell } from "../components/layout/AppShell";
 import { CelebrationBanner } from "../components/ui/CelebrationBanner";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
 import { LoadingScreen } from "../components/ui/LoadingScreen";
+import { SplitFlapText } from "../components/animations/SplitFlapText";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../api/endpoints";
 import type { TestResults } from "../types";
 import { formatDuration } from "../utils/cn";
 
 export const TestResultsPage: React.FC = () => {
   const { testId } = useParams();
+  const { user } = useAuth();
   const [results, setResults] = useState<TestResults | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -43,6 +46,48 @@ export const TestResultsPage: React.FC = () => {
   return (
     <AppShell title="Examination Results">
       <div className="space-y-6">
+        {/* Animation 2: SplitFlapText Score Reveal using REAL backend marks */}
+        <div
+          className="glass-card p-6 border border-emerald-400/25 space-y-4"
+          data-testid="score-reveal-flap"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-2">
+              <p className="text-[11px] uppercase tracking-widest text-emerald-400 font-semibold">
+                Your Final Score
+              </p>
+              <SplitFlapText
+                text="TEST COMPLETED"
+                size="md"
+                accent="emerald"
+                triggerKey={`done-${results.test_id}`}
+                reducedMotion={Boolean(user?.profile?.reduced_motion)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-[11px] uppercase tracking-widest text-electric-400 font-semibold">
+                Score Reveal
+              </p>
+              <SplitFlapText
+                text={`${results.obtained_marks}/${results.total_marks} ${results.percentage.toFixed(0)}%`}
+                size="lg"
+                accent={results.percentage >= 80 ? "emerald" : results.percentage >= 50 ? "blue" : "amber"}
+                triggerKey={`score-${results.test_id}-${results.obtained_marks}`}
+                reducedMotion={Boolean(user?.profile?.reduced_motion)}
+              />
+            </div>
+          </div>
+          <div className="pt-2 border-t border-white/10">
+            <SplitFlapText
+              text="PERFORMANCE ANALYSIS"
+              size="sm"
+              accent="purple"
+              triggerKey={`analysis-${results.test_id}`}
+              reducedMotion={Boolean(user?.profile?.reduced_motion)}
+            />
+          </div>
+        </div>
+
         <CelebrationBanner
           tier={results.motivational_tier}
           percentage={results.percentage}

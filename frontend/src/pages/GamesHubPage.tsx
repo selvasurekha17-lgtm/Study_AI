@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Award, Clock, Gamepad2, Lock, Play, Trophy, Zap } from "lucide-react";
+import { Award, Brain, Gamepad2, Lock, Play, Sparkles, Trophy, Zap } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { SubjectCard3D } from "../components/three/SubjectCard3D";
 import { api } from "../api/endpoints";
@@ -14,6 +14,8 @@ export const GamesHubPage: React.FC = () => {
   const [games, setGames] = useState<GameHubStatus[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
+  const [brainBreak, setBrainBreak] = useState<any>(null);
+  const [difficulty, setDifficulty] = useState<number>(1);
   const [startingId, setStartingId] = useState<number | null>(null);
 
   const loadHub = () => {
@@ -22,6 +24,7 @@ export const GamesHubPage: React.FC = () => {
       setHistory(res.history);
       setAchievements(res.achievements);
     });
+    api.getBrainBreakHub().then(setBrainBreak).catch(() => {});
   };
 
   useEffect(() => {
@@ -47,7 +50,7 @@ export const GamesHubPage: React.FC = () => {
   const handleStart = async (subjectId: number) => {
     setStartingId(subjectId);
     try {
-      const session = await api.startGame(subjectId);
+      const session = await api.startGame(subjectId, difficulty);
       navigate(`/games/play/${subjectId}`, { state: { session } });
     } catch (err: any) {
       toast.push(err.message || "Unable to start game session.", "error");
@@ -58,18 +61,79 @@ export const GamesHubPage: React.FC = () => {
   };
 
   return (
-    <AppShell title="Formula Challenge Games">
+    <AppShell title="Games & Brain Break">
       <div className="space-y-8">
+        {/* Separate Non-Academic Game: Brain Break - Fun Zone */}
+        <div
+          data-testid="brain-break-card"
+          className="rounded-3xl p-6 sm:p-7 border border-fuchsia-400/35 bg-gradient-to-r from-fuchsia-600/20 via-navy-900/85 to-cyan-500/20 backdrop-blur-xl flex flex-col md:flex-row md:items-center justify-between gap-6"
+        >
+          <div className="space-y-2 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/30">
+              <Sparkles className="w-3.5 h-3.5" /> Separate Fun Mode · Not CBSE Syllabus
+            </span>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white flex items-center gap-2.5">
+              <Brain className="w-7 h-7 text-fuchsia-300" />
+              Brain Break – Fun Zone
+            </h2>
+            <p className="text-sm text-slate-300">
+              Logic puzzles, riddles, pattern recognition, spatial reasoning, observation teasers,
+              memory challenges, and fun trivia to recharge your mind between study sessions.
+            </p>
+            {brainBreak && (
+              <div className="flex flex-wrap gap-3 text-xs text-slate-300 pt-1">
+                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">
+                  {brainBreak.total_items} unique puzzles
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-400/25 text-cyan-200">
+                  {brainBreak.unseen_items} unseen
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">
+                  Best: {brainBreak.best_score} pts
+                </span>
+              </div>
+            )}
+          </div>
+          <button
+            onClick={() => navigate("/games/brain-break")}
+            className="btn-primary px-7 py-3.5 text-sm shrink-0 bg-gradient-to-r from-fuchsia-600 to-cyan-500"
+          >
+            <Play className="w-4 h-4" /> Enter Fun Zone
+          </button>
+        </div>
+
         <div className="glass-card p-6 border-l-4 border-l-neon-purple flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold text-white flex items-center gap-2">
               <Gamepad2 className="w-6 h-6 text-neon-purple" />
-              Subject-Based Formula Sprints
+              Subject-Based Thinking Sprints
             </h2>
             <p className="text-sm text-slate-400 mt-1">
-              Each sprint lasts <span className="text-white font-semibold">5 minutes</span> with adaptive difficulty &amp; XP rewards.
-              A <span className="text-amber-300 font-semibold">1-hour server-enforced cooldown</span> activates after each session so games never distract from board prep.
+              Each sprint lasts <span className="text-white font-semibold">5 minutes</span> with expanded everyday reasoning,
+              puzzles, and adaptive difficulty (unseen questions preferred across sessions). A{" "}
+              <span className="text-amber-300 font-semibold">1-hour server-enforced cooldown</span> activates after each session.
             </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-slate-400">Start Level:</span>
+            {[
+              { v: 1, label: "Easy" },
+              { v: 2, label: "Medium" },
+              { v: 3, label: "Hard" },
+            ].map((lv) => (
+              <button
+                key={lv.v}
+                type="button"
+                onClick={() => setDifficulty(lv.v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                  difficulty === lv.v
+                    ? "bg-neon-purple/25 border-neon-purple text-white"
+                    : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
+                }`}
+              >
+                {lv.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -86,7 +150,15 @@ export const GamesHubPage: React.FC = () => {
                 </span>
               </div>
               <h3 className="font-display text-2xl font-bold text-white mb-1">{g.game_name}</h3>
-              <p className="text-xs text-slate-400 mb-5">{g.available_items} curated challenges available</p>
+              <p className="text-xs text-slate-400 mb-2">
+                {g.available_items} unique challenges ·{" "}
+                <span className="text-cyan-300">{g.unseen_items ?? g.available_items} unseen</span>
+              </p>
+              {g.difficulty_counts && (
+                <p className="text-[11px] text-slate-500 mb-4">
+                  Easy {g.difficulty_counts.easy} · Medium {g.difficulty_counts.medium} · Hard {g.difficulty_counts.hard}
+                </p>
+              )}
 
               {g.is_locked ? (
                 <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 flex items-center justify-between text-xs text-amber-200">

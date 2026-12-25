@@ -17,6 +17,7 @@ import { PerformancePage } from "./pages/PerformancePage";
 import { RecommendationsPage } from "./pages/RecommendationsPage";
 import { GamesHubPage } from "./pages/GamesHubPage";
 import { GamePlayPage } from "./pages/GamePlayPage";
+import { BrainBreakPage } from "./pages/BrainBreakPage";
 import { TestHistoryPage } from "./pages/TestHistoryPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
@@ -53,6 +54,7 @@ const AppRoutes: React.FC = () => (
     <Route path="/performance" element={<ProtectedRoute><PerformancePage /></ProtectedRoute>} />
     <Route path="/recommendations" element={<ProtectedRoute><RecommendationsPage /></ProtectedRoute>} />
     <Route path="/games" element={<ProtectedRoute><GamesHubPage /></ProtectedRoute>} />
+    <Route path="/games/brain-break" element={<ProtectedRoute><BrainBreakPage /></ProtectedRoute>} />
     <Route path="/games/play/:subjectId" element={<ProtectedRoute><GamePlayPage /></ProtectedRoute>} />
     <Route path="/history" element={<ProtectedRoute><TestHistoryPage /></ProtectedRoute>} />
     <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

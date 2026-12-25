@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { cn } from "../../utils/cn";
+import { LottieBuddy } from "../chatbot/LottieBuddy";
 
 export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> = ({
   children,
@@ -182,6 +183,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> =
           {children}
         </main>
       </div>
+      <LottieBuddy />
     </div>
   );
 };

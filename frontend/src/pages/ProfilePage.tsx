@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Save, ShieldCheck, UserCircle } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { MessageSquarePlus, Save, ShieldCheck, Star, UserCircle } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -17,6 +17,38 @@ export const ProfilePage: React.FC = () => {
   const [hideEmail, setHideEmail] = useState(user?.profile?.privacy_hide_email ?? true);
   const [reducedMotion, setReducedMotion] = useState(user?.profile?.reduced_motion ?? false);
   const [saving, setSaving] = useState(false);
+
+  // Student review state
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewCat, setReviewCat] = useState("overall");
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [myReviews, setMyReviews] = useState<any[]>([]);
+
+  useEffect(() => {
+    api.myReviews().then(setMyReviews).catch(() => {});
+  }, []);
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewComment.trim()) return;
+    setSubmittingReview(true);
+    try {
+      await api.submitReview({
+        rating: reviewRating,
+        category: reviewCat,
+        comment: reviewComment.trim(),
+      });
+      setReviewComment("");
+      const updated = await api.myReviews();
+      setMyReviews(updated);
+      toast.push("Thank you! Your review has been sent to the Admin team.", "success");
+    } catch (err: any) {
+      toast.push(err.message || "Could not submit review.", "error");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,6 +151,76 @@ export const ProfilePage: React.FC = () => {
             {saving ? "Saving..." : "Save Changes"}
           </button>
         </form>
+
+        {/* Share Platform Review (persisted for Admin Reviews tab) */}
+        <div className="pt-6 border-t border-white/10 space-y-4">
+          <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
+            <MessageSquarePlus className="w-5 h-5 text-electric-400" /> Share Feedback &amp; Reviews
+          </h3>
+          <form onSubmit={handleReviewSubmit} className="space-y-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className="p-1"
+                    aria-label={`Rate ${star} stars`}
+                  >
+                    <Star
+                      className={`w-5 h-5 ${
+                        star <= reviewRating ? "fill-amber-400 text-amber-400" : "text-slate-600"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <select
+                value={reviewCat}
+                onChange={(e) => setReviewCat(e.target.value)}
+                className="input-futuristic w-auto text-xs py-1.5"
+              >
+                <option value="overall" className="bg-navy-950">Overall Platform</option>
+                <option value="chatbot" className="bg-navy-950">Lottie Buddy1 Chatbot</option>
+                <option value="tests" className="bg-navy-950">Practice Tests</option>
+                <option value="games" className="bg-navy-950">Games &amp; Brain Break</option>
+                <option value="ui" className="bg-navy-950">Animations &amp; Design</option>
+              </select>
+            </div>
+            <textarea
+              rows={2}
+              required
+              minLength={3}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="Tell us what you love or what we should improve..."
+              className="input-futuristic text-xs"
+            />
+            <button type="submit" disabled={submittingReview} className="btn-secondary text-xs py-2 px-4">
+              {submittingReview ? "Submitting..." : "Submit Review"}
+            </button>
+          </form>
+
+          {myReviews.length > 0 && (
+            <div className="space-y-2 pt-2">
+              {myReviews.map((r) => (
+                <div key={r.id} className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-amber-300 font-semibold">{"★".repeat(r.rating)} · {r.category}</span>
+                    <span className="text-slate-500">{r.created_at?.slice(0, 10)}</span>
+                  </div>
+                  <p className="text-slate-200">{r.comment}</p>
+                  {r.admin_reply && (
+                    <p className="text-cyan-300 pt-1 border-t border-white/10">
+                      <strong>Admin Reply:</strong> {r.admin_reply}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </AppShell>
   );

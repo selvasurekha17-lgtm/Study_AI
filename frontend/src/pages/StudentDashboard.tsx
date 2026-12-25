@@ -26,6 +26,7 @@ import {
 import { AppShell } from "../components/layout/AppShell";
 import { AnimatedCounter } from "../components/ui/AnimatedCounter";
 import { CircularProgress } from "../components/ui/CircularProgress";
+import { SplitFlapText } from "../components/animations/SplitFlapText";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../api/endpoints";
 import type { DashboardSummary } from "../types";
@@ -70,9 +71,17 @@ export const StudentDashboard: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5" />
               CBSE Class 12 Board Preparation
             </div>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
-              Welcome back, {user?.full_name.split(" ")[0]}!
-            </h2>
+            {user?.full_name ? (
+              <div className="pt-1 pb-1" data-testid="dashboard-welcome-flap">
+                <SplitFlapText
+                  text={`WELCOME ${user.full_name.trim().split(/\s+/)[0]}!`}
+                  size="lg"
+                  accent="blue"
+                  triggerKey={user.id}
+                  reducedMotion={Boolean(user.profile?.reduced_motion)}
+                />
+              </div>
+            ) : null}
             <p className="text-sm text-slate-300 max-w-xl">
               {data.recommended_next_test
                 ? data.recommended_next_test.reason

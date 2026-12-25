@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Clock, Info, Layers, Play, RefreshCw, Sparkles } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
+import { SplitFlapText } from "../components/animations/SplitFlapText";
 import { api } from "../api/endpoints";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import type { ChapterItem, Subject } from "../types";
 
@@ -28,6 +30,8 @@ export const TestGeneratorPage: React.FC = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const [statusLabel, setStatusLabel] = useState("SELECT YOUR SUBJECT");
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState<number>(Number(params.get("subjectId")) || 0);
@@ -58,13 +62,25 @@ export const TestGeneratorPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!subjectId) return;
+    if (!subjectId) {
+      setStatusLabel("SELECT YOUR SUBJECT");
+      return;
+    }
     api.getCurriculum(subjectId).then((res) => {
       setChapters(res.chapters);
       setChapterId(null);
       setTopicId(null);
+      setStatusLabel(res.chapters.length > 0 ? "SYLLABUS LOADED" : "SELECT YOUR SUBJECT");
     });
   }, [subjectId]);
+
+  useEffect(() => {
+    if (chapterId) {
+      setStatusLabel("CHAPTER SELECTED");
+    } else if (chapters.length > 0 && subjectId) {
+      setStatusLabel(selectionMode === "full_syllabus" ? "READY TO BEGIN" : "SYLLABUS LOADED");
+    }
+  }, [chapterId, selectionMode, chapters.length, subjectId]);
 
   const selectedChapter = chapters.find((c) => c.id === chapterId);
   const selectedSubject = subjects.find((s) => s.id === subjectId);
@@ -111,6 +127,27 @@ export const TestGeneratorPage: React.FC = () => {
   return (
     <AppShell title="Intelligent Test Generator">
       <div className="max-w-4xl mx-auto space-y-6">
+        <div
+          className="glass-card p-5 border border-electric-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          data-testid="syllabus-split-flap"
+        >
+          <div>
+            <p className="text-[11px] uppercase tracking-widest text-electric-400 font-semibold mb-2">
+              CBSE Class 12 Test Setup
+            </p>
+            <SplitFlapText
+              text={statusLabel}
+              size="md"
+              accent={statusLabel === "READY TO BEGIN" ? "emerald" : statusLabel === "CHAPTER SELECTED" ? "purple" : "blue"}
+              triggerKey={statusLabel}
+              reducedMotion={Boolean(user?.profile?.reduced_motion)}
+            />
+          </div>
+          <span className="text-xs text-slate-400">
+            {chapters.length > 0 ? `${chapters.length} chapters loaded` : "Loading syllabus..."}
+          </span>
+        </div>
+
         <div className="glass-card p-6 border-l-4 border-l-electric-500 flex items-start gap-3">
           <Info className="w-5 h-5 text-electric-400 shrink-0 mt-0.5" />
           <div className="text-xs sm:text-sm text-slate-300 leading-relaxed">

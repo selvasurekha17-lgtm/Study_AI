@@ -101,6 +101,13 @@ class SubmitTestRequest(BaseModel):
 # ---- Games ----
 class StartGameRequest(BaseModel):
     subject_id: int
+    difficulty: int = Field(default=1, ge=1, le=3)
+
+
+class StartBrainBreakRequest(BaseModel):
+    difficulty: int = Field(default=0, ge=0, le=3)
+    target_questions: int = Field(default=10, ge=5, le=20)
+    category: str | None = Field(default=None, max_length=40)
 
 
 class GameAnswerRequest(BaseModel):

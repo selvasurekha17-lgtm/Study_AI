@@ -15,6 +15,7 @@ from app.core.security import (
     verify_password,
 )
 from app.database import get_db
+from app.models.platform import StudentLoginSession
 from app.models.user import PasswordResetToken, StudentProfile, User, UserRole
 from app.schemas import (
     AuthResponse,
@@ -91,7 +92,17 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
 
-    user.last_login_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    user.last_login_at = now
+    db.add(
+        StudentLoginSession(
+            user_id=user.id,
+            login_at=now,
+            last_active_at=now,
+            ip_address=request.client.host if request.client else None,
+            user_agent=(request.headers.get("user-agent") or "")[:250] or None,
+        )
+    )
     db.commit()
     db.refresh(user)
 
@@ -102,12 +113,38 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
 @router.post("/logout")
 def logout(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    latest = (
+        db.query(StudentLoginSession)
+        .filter(
+            StudentLoginSession.user_id == current_user.id,
+            StudentLoginSession.logout_at.is_(None),
+        )
+        .order_by(StudentLoginSession.login_at.desc())
+        .first()
+    )
+    if latest:
+        latest.logout_at = now
+        latest.last_active_at = now
+        db.commit()
     log_audit(db, current_user.id, "user_logout", "user", current_user.id)
     return {"message": "Signed out successfully."}
 
 
 @router.get("/me")
-def get_me(current_user: User = Depends(get_current_user)):
+def get_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    latest = (
+        db.query(StudentLoginSession)
+        .filter(
+            StudentLoginSession.user_id == current_user.id,
+            StudentLoginSession.logout_at.is_(None),
+        )
+        .order_by(StudentLoginSession.login_at.desc())
+        .first()
+    )
+    if latest:
+        latest.last_active_at = datetime.now(timezone.utc)
+        db.commit()
     return _serialize_me(current_user)
 
 

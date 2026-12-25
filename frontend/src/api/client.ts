@@ -48,7 +48,13 @@ export async function apiRequest<T>(
     let detail = `Request failed (${response.status})`;
     try {
       const data = await response.json();
-      detail = data.detail || detail;
+      if (typeof data?.detail === "string") {
+        detail = data.detail;
+      } else if (data?.detail && typeof data.detail.message === "string") {
+        detail = data.detail.message;
+      } else if (typeof data?.message === "string") {
+        detail = data.message;
+      }
     } catch {
       // keep fallback
     }

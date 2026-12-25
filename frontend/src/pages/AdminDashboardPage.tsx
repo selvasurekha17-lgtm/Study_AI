@@ -1,23 +1,63 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
+  Activity,
   AlertTriangle,
+  Bot,
   CheckCircle2,
+  Database,
   FileUp,
+  LogOut,
+  MessageSquare,
   Plus,
+  RefreshCw,
+  Server,
   Shield,
+  Sparkles,
+  Star,
   Users,
   XCircle,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { AppShell } from "../components/layout/AppShell";
 import { api } from "../api/endpoints";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import type { ChapterItem, Subject } from "../types";
 
-type AdminTab = "overview" | "students" | "pdf" | "questions" | "flagged" | "curriculum";
+type AdminTab =
+  | "overview"
+  | "students"
+  | "activity"
+  | "performance"
+  | "reviews"
+  | "syllabus"
+  | "lottie"
+  | "chatbot"
+  | "system"
+  | "pdf"
+  | "questions"
+  | "flagged"
+  | "curriculum";
 
 export const AdminDashboardPage: React.FC = () => {
   const toast = useToast();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Core data
   const [overview, setOverview] = useState<any>(null);
   const [students, setStudents] = useState<any[]>([]);
   const [papers, setPapers] = useState<any[]>([]);
@@ -26,7 +66,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [chapters, setChapters] = useState<ChapterItem[]>([]);
 
-  // PDF upload form state
+  // Extended monitoring data
+  const [activity, setActivity] = useState<any>(null);
+  const [perf, setPerf] = useState<any>(null);
+  const [reviewsData, setReviewsData] = useState<any>(null);
+  const [syllabusData, setSyllabusData] = useState<any>(null);
+  const [lottieData, setLottieData] = useState<any>(null);
+  const [chatbotStats, setChatbotStats] = useState<any>(null);
+  const [sysMon, setSysMon] = useState<any>(null);
+  const [appVerData, setAppVerData] = useState<any>(null);
+
+  // Forms
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfTitle, setPdfTitle] = useState("");
   const [pdfSubjectId, setPdfSubjectId] = useState<number>(0);
@@ -36,21 +86,51 @@ export const AdminDashboardPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [importingDir, setImportingDir] = useState(false);
 
-  // Add Chapter form state
   const [chapSubjId, setChapSubjId] = useState<number>(0);
   const [chapName, setChapName] = useState("");
   const [chapNum, setChapNum] = useState(1);
   const [chapWeight, setChapWeight] = useState(6);
 
+  const [checkingSyllabus, setCheckingSyllabus] = useState(false);
+  const [lottieFile, setLottieFile] = useState<File | null>(null);
+  const [lottieVersion, setLottieVersion] = useState("");
+  const [lottieDesc, setLottieDesc] = useState("");
+  const [uploadingLottie, setUploadingLottie] = useState(false);
+
   const loadAll = async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const [ov, stu, pap, qs, fl, subjs] = await Promise.all([
+      const [
+        ov,
+        stu,
+        pap,
+        qs,
+        fl,
+        subjs,
+        act,
+        pf,
+        rev,
+        syl,
+        lot,
+        cb,
+        sys,
+        appv,
+      ] = await Promise.all([
         api.adminOverview(),
         api.adminStudents(),
         api.adminPapers(),
         api.adminQuestions(),
         api.adminFlaggedEvaluations(),
         api.getSubjects(),
+        api.adminActivity(),
+        api.adminPerformanceAnalytics(),
+        api.adminReviews(),
+        api.adminSyllabusVersions(),
+        api.adminLottieVersions(),
+        api.adminChatbotAnalytics(),
+        api.adminSystemMonitoring(),
+        api.adminAppVersions(),
       ]);
       setOverview(ov);
       setStudents(stu);
@@ -58,12 +138,24 @@ export const AdminDashboardPage: React.FC = () => {
       setQuestions(qs);
       setFlagged(fl);
       setSubjects(subjs);
+      setActivity(act);
+      setPerf(pf);
+      setReviewsData(rev);
+      setSyllabusData(syl);
+      setLottieData(lot);
+      setChatbotStats(cb);
+      setSysMon(sys);
+      setAppVerData(appv);
       if (subjs.length > 0 && !pdfSubjectId) {
         setPdfSubjectId(subjs[0].id);
         setChapSubjId(subjs[0].id);
       }
     } catch (err: any) {
-      toast.push(err.message || "Admin data failed to load.", "error");
+      const msg = err.message || "Admin data failed to load.";
+      setLoadError(msg);
+      toast.push(msg, "error");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -93,7 +185,10 @@ export const AdminDashboardPage: React.FC = () => {
       fd.append("paper_type", "previous_year");
       fd.append("source_reference", pdfRef);
       const res = await api.adminUploadPdf(fd);
-      toast.push(`Extracted ${res.questions_extracted} question(s) (${res.duplicates_flagged} duplicate flagged).`, "success");
+      toast.push(
+        `Extracted ${res.questions_extracted} question(s) (${res.duplicates_flagged} duplicate flagged).`,
+        "success"
+      );
       setPdfFile(null);
       setPdfTitle("");
       setPdfRef("");
@@ -133,7 +228,10 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   const handleResolveFlagged = async (evId: number, maxMarks: number) => {
-    const val = window.prompt(`Enter teacher-reviewed marks (0 to ${maxMarks}):`, String(maxMarks / 2));
+    const val = window.prompt(
+      `Enter teacher-reviewed marks (0 to ${maxMarks}):`,
+      String(maxMarks / 2)
+    );
     if (val === null) return;
     const num = Number(val);
     if (Number.isNaN(num) || num < 0 || num > maxMarks) {
@@ -166,9 +264,77 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleReplyReview = async (reviewId: number) => {
+    const reply = window.prompt("Enter admin reply to student review:");
+    if (reply === null) return;
+    try {
+      await api.adminUpdateReview(reviewId, { admin_reply: reply });
+      toast.push("Reply saved.", "success");
+      const rev = await api.adminReviews();
+      setReviewsData(rev);
+    } catch (err: any) {
+      toast.push(err.message, "error");
+    }
+  };
+
+  const handleCheckSyllabus = async () => {
+    setCheckingSyllabus(true);
+    try {
+      const res = await api.adminCheckSyllabus();
+      toast.push(
+        res.extraction_errors
+          ? `Check completed with error: ${res.extraction_errors}`
+          : `Syllabus check complete: ${res.update_status} (v${res.version_number}).`,
+        res.extraction_errors ? "error" : "success"
+      );
+      const syl = await api.adminSyllabusVersions();
+      setSyllabusData(syl);
+    } catch (err: any) {
+      toast.push(err.message || "Syllabus check failed.", "error");
+    } finally {
+      setCheckingSyllabus(false);
+    }
+  };
+
+  const handleUploadLottie = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lottieFile) return;
+    setUploadingLottie(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", lottieFile);
+      fd.append("version_number", lottieVersion);
+      fd.append("component_name", "LottieBuddy.tsx");
+      fd.append("update_description", lottieDesc);
+      const res = await api.adminUploadLottieAsset(fd);
+      toast.push(`Lottie Buddy1 updated to version ${res.version_number}.`, "success");
+      setLottieFile(null);
+      setLottieVersion("");
+      setLottieDesc("");
+      const lot = await api.adminLottieVersions();
+      setLottieData(lot);
+    } catch (err: any) {
+      toast.push(err.message || "Upload failed.", "error");
+    } finally {
+      setUploadingLottie(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
+
   const tabs: { id: AdminTab; label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "students", label: `Students (${students.length})` },
+    { id: "activity", label: "Student Activity" },
+    { id: "performance", label: "Performance Analytics" },
+    { id: "reviews", label: `Reviews (${reviewsData?.total_reviews ?? 0})` },
+    { id: "syllabus", label: "Syllabus Updates" },
+    { id: "lottie", label: "Lottie Buddy1 Updates" },
+    { id: "chatbot", label: "Chatbot Analytics" },
+    { id: "system", label: "System Monitoring" },
     { id: "pdf", label: "PDF Ingestion" },
     { id: "questions", label: `Question Bank (${questions.length})` },
     { id: "flagged", label: `Flagged Evals (${flagged.length})` },
@@ -178,17 +344,41 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <AppShell title="Administrator Console">
       <div className="space-y-6">
-        <div className="flex items-center gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-2xl px-4 py-3">
-          <Shield className="w-4 h-4 shrink-0" />
-          Protected admin workspace. Question papers are uploaded, reviewed, deduplicated, and approved exclusively by administrators.
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 shrink-0" />
+            Protected admin workspace — real database records, role-based access control, no passwords exposed.
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAll}
+              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white inline-flex items-center gap-1"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3 py-1 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 inline-flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Logout
+            </button>
+          </div>
         </div>
+
+        {loadError && (
+          <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 px-4 py-3 text-sm text-orange-200">
+            {loadError}
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {tabs.map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-semibold border transition ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
                 tab === t.id
                   ? "bg-electric-500/25 border-electric-400 text-white shadow-glow"
                   : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
@@ -199,19 +389,31 @@ export const AdminDashboardPage: React.FC = () => {
           ))}
         </div>
 
-        {/* OVERVIEW */}
+        {loading && !overview && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="glass-card h-24 animate-pulse" />
+            ))}
+          </div>
+        )}
+
+        {/* 1. OVERVIEW */}
         {tab === "overview" && overview && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 { label: "Registered Students", val: overview.total_students },
-                { label: "Approved Questions", val: overview.approved_questions },
-                { label: "Pending Review", val: overview.pending_review_questions },
-                { label: "Flagged Evaluations", val: overview.flagged_evaluations },
                 { label: "Tests Evaluated", val: overview.total_tests_evaluated },
                 { label: "Avg Platform Score", val: `${overview.average_platform_score}%` },
+                { label: "Approved Questions", val: overview.approved_questions },
+                { label: "Pending Review", val: overview.pending_review_questions },
+                { label: "Chat Messages", val: overview.total_chat_messages ?? 0 },
+                { label: "Failed Chat Requests", val: overview.failed_chat_requests ?? 0 },
+                { label: "Student Reviews", val: overview.total_reviews ?? 0 },
+                { label: "Subject Game Sessions", val: overview.total_game_sessions ?? 0 },
+                { label: "Brain Break Sessions", val: overview.total_brain_break_sessions ?? 0 },
                 { label: "Papers Uploaded", val: overview.question_papers_uploaded },
-                { label: "Duplicates Flagged", val: overview.duplicate_flagged_questions },
+                { label: "Flagged Evaluations", val: overview.flagged_evaluations },
               ].map((m) => (
                 <div key={m.label} className="glass-card p-5">
                   <p className="text-xs text-slate-400">{m.label}</p>
@@ -222,50 +424,525 @@ export const AdminDashboardPage: React.FC = () => {
 
             <div className="glass-card p-6">
               <h3 className="font-display font-semibold text-white mb-3">Recent Audit Activity</h3>
-              <div className="space-y-2 text-xs">
-                {overview.recent_activity.map((a: any) => (
-                  <div key={a.id} className="flex justify-between items-center py-2 border-b border-white/5 text-slate-300">
-                    <span>
-                      <span className="font-mono text-electric-400">{a.action}</span> on {a.entity_type} #{a.entity_id}
-                    </span>
-                    <span className="text-slate-500">{a.created_at?.slice(0, 19).replace("T", " ")}</span>
-                  </div>
-                ))}
-              </div>
+              {overview.recent_activity.length === 0 ? (
+                <p className="text-xs text-slate-400">No audit logs recorded yet.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {overview.recent_activity.map((a: any) => (
+                    <div
+                      key={a.id}
+                      className="flex justify-between items-center py-2 border-b border-white/5 text-slate-300"
+                    >
+                      <span>
+                        <span className="font-mono text-electric-400">{a.action}</span> on{" "}
+                        {a.entity_type} #{a.entity_id}
+                      </span>
+                      <span className="text-slate-500">
+                        {a.created_at?.slice(0, 19).replace("T", " ")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* STUDENTS */}
+        {/* 2. STUDENTS */}
         {tab === "students" && (
           <div className="glass-card p-6 overflow-x-auto">
             <h3 className="font-display font-semibold text-white mb-4 flex items-center gap-2">
               <Users className="w-5 h-5 text-electric-400" /> Registered Students
             </h3>
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs text-slate-400 border-b border-white/10">
-                <tr>
-                  <th className="py-2 pr-4">Name</th>
-                  <th className="py-2 px-3">Email</th>
-                  <th className="py-2 px-3">Tests</th>
-                  <th className="py-2 px-3">Avg Score</th>
-                  <th className="py-2 px-3">XP</th>
-                  <th className="py-2 pl-3">Streak</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {students.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2.5 pr-4 font-medium text-white">{s.full_name}</td>
-                    <td className="py-2.5 px-3 text-slate-400 font-mono text-xs">{s.email}</td>
-                    <td className="py-2.5 px-3 text-slate-200">{s.tests_attended}</td>
-                    <td className="py-2.5 px-3 text-emerald-400 font-semibold">{s.average_score}%</td>
-                    <td className="py-2.5 px-3 text-amber-300">{s.total_xp}</td>
-                    <td className="py-2.5 pl-3 text-slate-300">{s.streak_days}d</td>
+            {students.length === 0 ? (
+              <p className="text-sm text-slate-400">No students registered yet.</p>
+            ) : (
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-slate-400 border-b border-white/10">
+                  <tr>
+                    <th className="py-2 pr-4">Name</th>
+                    <th className="py-2 px-3">Email</th>
+                    <th className="py-2 px-3">Tests</th>
+                    <th className="py-2 px-3">Avg Score</th>
+                    <th className="py-2 px-3">XP</th>
+                    <th className="py-2 pl-3">Streak</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {students.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2.5 pr-4 font-medium text-white">{s.full_name}</td>
+                      <td className="py-2.5 px-3 text-slate-400 font-mono text-xs">{s.email}</td>
+                      <td className="py-2.5 px-3 text-slate-200">{s.tests_attended}</td>
+                      <td className="py-2.5 px-3 text-emerald-400 font-semibold">{s.average_score}%</td>
+                      <td className="py-2.5 px-3 text-amber-300">{s.total_xp}</td>
+                      <td className="py-2.5 pl-3 text-slate-300">{s.streak_days}d</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {/* 3. STUDENT ACTIVITY */}
+        {tab === "activity" && activity && (
+          <div className="space-y-6">
+            <div className="glass-card p-6 overflow-x-auto">
+              <h3 className="font-display font-semibold text-white mb-4 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-cyan-400" /> Student Engagement &amp; Active Days
+              </h3>
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-400 border-b border-white/10">
+                  <tr>
+                    <th className="py-2 pr-3">Student</th>
+                    <th className="py-2 px-3">Logins</th>
+                    <th className="py-2 px-3">Distinct Active Days</th>
+                    <th className="py-2 px-3">Last Login</th>
+                    <th className="py-2 px-3">Last Active</th>
+                    <th className="py-2 px-3">Tests</th>
+                    <th className="py-2 px-3">Chats</th>
+                    <th className="py-2 pl-3">Games / BB</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {activity.students.map((s: any) => (
+                    <tr key={s.student_id}>
+                      <td className="py-2.5 pr-3 font-medium text-white">{s.full_name}</td>
+                      <td className="py-2.5 px-3 text-slate-200">{s.login_count}</td>
+                      <td className="py-2.5 px-3 text-cyan-300 font-semibold">{s.distinct_active_days}</td>
+                      <td className="py-2.5 px-3 text-slate-400">
+                        {s.last_login_at ? s.last_login_at.slice(0, 16).replace("T", " ") : "Never"}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-400">
+                        {s.last_active_at ? s.last_active_at.slice(0, 16).replace("T", " ") : "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-emerald-300">{s.tests_completed}</td>
+                      <td className="py-2.5 px-3 text-purple-300">{s.chat_messages_sent}</td>
+                      <td className="py-2.5 pl-3 text-slate-300">
+                        {s.game_sessions} / {s.brain_break_sessions}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="glass-card p-6">
+              <h3 className="font-display font-semibold text-white mb-3 text-sm">
+                Recent Login Sessions
+              </h3>
+              {activity.recent_sessions.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  No login sessions recorded yet (new logins after this update will appear here).
+                </p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {activity.recent_sessions.map((l: any) => (
+                    <div key={l.id} className="flex flex-wrap justify-between gap-2 py-2 border-b border-white/5 text-slate-300">
+                      <span className="font-medium text-white">{l.user_name}</span>
+                      <span className="text-slate-400">
+                        Login: {l.login_at?.slice(0, 19).replace("T", " ")} · Last Active:{" "}
+                        {l.last_active_at?.slice(0, 19).replace("T", " ")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 4. PERFORMANCE ANALYTICS */}
+        {tab === "performance" && perf && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="glass-card p-6">
+              <h3 className="font-display font-semibold text-white mb-4">
+                Subject-wise Average Score (%)
+              </h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={perf.subject_performance}>
+                    <XAxis dataKey="subject_name" stroke="#94a3b8" fontSize={11} />
+                    <YAxis domain={[0, 100]} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0d1230",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: "12px",
+                        color: "#fff",
+                      }}
+                    />
+                    <Bar dataKey="average_score" radius={[8, 8, 0, 0]} name="Avg %">
+                      {perf.subject_performance.map((entry: any) => (
+                        <Cell key={entry.subject_id} fill={entry.accent_color || "#3b82f6"} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="glass-card p-6">
+              <h3 className="font-display font-semibold text-white mb-4">
+                Score Distribution ({perf.total_evaluated_tests} Tests)
+              </h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={perf.score_distribution}>
+                    <XAxis dataKey="range" stroke="#94a3b8" fontSize={11} />
+                    <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0d1230",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: "12px",
+                        color: "#fff",
+                      }}
+                    />
+                    <Bar dataKey="count" fill="#a855f7" radius={[8, 8, 0, 0]} name="Tests" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 5. REVIEWS */}
+        {tab === "reviews" && reviewsData && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="glass-card p-5">
+                <p className="text-xs text-slate-400">Total Reviews</p>
+                <p className="font-display text-2xl font-bold text-white">{reviewsData.total_reviews}</p>
+              </div>
+              <div className="glass-card p-5">
+                <p className="text-xs text-slate-400">Average Rating</p>
+                <p className="font-display text-2xl font-bold text-amber-300 flex items-center gap-1.5">
+                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                  {reviewsData.average_rating || "—"}
+                </p>
+              </div>
+            </div>
+
+            {reviewsData.reviews.length === 0 ? (
+              <div className="glass-card p-8 text-center text-sm text-slate-400">
+                No student reviews submitted yet. Students can submit reviews from their Profile page.
+              </div>
+            ) : (
+              reviewsData.reviews.map((r: any) => (
+                <div key={r.id} className="glass-card p-5 space-y-2">
+                  <div className="flex flex-wrap justify-between gap-2 text-xs">
+                    <span className="font-semibold text-white">
+                      {r.student_name}{" "}
+                      <span className="text-amber-300 ml-2">{"★".repeat(r.rating)}</span>
+                      <span className="text-slate-400 ml-2 capitalize">· {r.category}</span>
+                    </span>
+                    <span className="text-slate-500">{r.created_at?.slice(0, 16).replace("T", " ")}</span>
+                  </div>
+                  <p className="text-sm text-slate-200">{r.comment}</p>
+                  {r.admin_reply && (
+                    <p className="text-xs text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 rounded-lg px-3 py-2">
+                      <strong>Admin Reply:</strong> {r.admin_reply}
+                    </p>
+                  )}
+                  <button
+                    onClick={() => handleReplyReview(r.id)}
+                    className="btn-secondary text-xs py-1 px-3 inline-flex items-center gap-1"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" /> {r.admin_reply ? "Edit Reply" : "Reply"}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* 6. SYLLABUS UPDATES */}
+        {tab === "syllabus" && syllabusData && (
+          <div className="space-y-5">
+            <div className="glass-card p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 text-xs">
+                <h3 className="font-display text-lg font-bold text-white">Official CBSE Syllabus Monitoring</h3>
+                <p className="text-slate-400">
+                  Source:{" "}
+                  <a
+                    href={syllabusData.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-electric-400 hover:underline"
+                  >
+                    {syllabusData.source_url}
+                  </a>
+                </p>
+                <p className="text-slate-300">
+                  Current Version: <strong>{syllabusData.current_version || "Not checked yet"}</strong> ·
+                  Previous: <strong>{syllabusData.previous_version || "—"}</strong> ·
+                  Status: <span className="capitalize text-amber-300">{syllabusData.update_status}</span>
+                </p>
+                <p className="text-slate-400">
+                  Last Checked: {syllabusData.last_checked_at?.slice(0, 19).replace("T", " ") || "Never"} ·
+                  Last Successful Update:{" "}
+                  {syllabusData.last_successful_update_at?.slice(0, 19).replace("T", " ") || "None"}
+                </p>
+              </div>
+              <button
+                onClick={handleCheckSyllabus}
+                disabled={checkingSyllabus}
+                className="btn-primary text-xs py-2.5 px-5"
+              >
+                <RefreshCw className={`w-4 h-4 ${checkingSyllabus ? "animate-spin" : ""}`} />
+                {checkingSyllabus ? "Checking CBSE..." : "Check Official CBSE Source"}
+              </button>
+            </div>
+
+            {syllabusData.extraction_errors && (
+              <div className="rounded-xl bg-orange-500/15 border border-orange-400/35 p-4 text-xs text-orange-200">
+                <strong>Latest Extraction Error:</strong> {syllabusData.extraction_errors}
+              </div>
+            )}
+
+            <div className="glass-card p-6 space-y-3">
+              <h4 className="font-semibold text-white text-sm">Syllabus Version History</h4>
+              {syllabusData.history.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  No syllabus checks recorded yet. Click &quot;Check Official CBSE Source&quot; to record a genuine check.
+                </p>
+              ) : (
+                syllabusData.history.map((h: any) => (
+                  <div key={h.id} className="rounded-xl bg-white/5 border border-white/10 p-4 text-xs space-y-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="font-semibold text-white">
+                        v{h.version_number} {h.previous_version ? `(prev: v${h.previous_version})` : ""}
+                      </span>
+                      <span className="capitalize px-2 py-0.5 rounded bg-white/10 text-slate-200">
+                        {h.update_status}
+                      </span>
+                    </div>
+                    <p className="text-slate-300">{h.summary}</p>
+                    {h.extraction_errors && <p className="text-orange-300">{h.extraction_errors}</p>}
+                    <p className="text-slate-500">
+                      Checked: {h.last_checked_at?.slice(0, 19).replace("T", " ")}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 7. LOTTIE BUDDY1 UPDATES */}
+        {tab === "lottie" && lottieData && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form onSubmit={handleUploadLottie} className="lg:col-span-5 glass-card p-6 space-y-4">
+              <h3 className="font-display font-semibold text-white text-lg flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-cyan-400" /> Upload Lottie Buddy1 Asset
+              </h3>
+              <p className="text-xs text-slate-400">
+                Upload your original Lottie robot <code className="text-cyan-300">.json</code> file to replace the bundled asset. A genuine new version record is created automatically.
+              </p>
+              <input
+                type="file"
+                required
+                accept=".json"
+                onChange={(e) => setLottieFile(e.target.files?.[0] || null)}
+                className="input-futuristic text-xs"
+              />
+              <input
+                value={lottieVersion}
+                onChange={(e) => setLottieVersion(e.target.value)}
+                placeholder="Version number (optional, auto-bumps patch)"
+                className="input-futuristic text-xs"
+              />
+              <textarea
+                rows={2}
+                value={lottieDesc}
+                onChange={(e) => setLottieDesc(e.target.value)}
+                placeholder="Update description (e.g. Restored original Lottie Buddy1 robot JSON)"
+                className="input-futuristic text-xs"
+              />
+              <button type="submit" disabled={uploadingLottie || !lottieFile} className="btn-primary w-full py-2.5 text-xs">
+                {uploadingLottie ? "Uploading & Recording Version..." : "Upload & Activate Asset"}
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 glass-card p-6 space-y-4">
+              <div className="flex flex-wrap justify-between gap-2 text-xs">
+                <div>
+                  <h3 className="font-display font-semibold text-white text-lg">
+                    {lottieData.chatbot_name} Version History
+                  </h3>
+                  <p className="text-slate-400">
+                    Current: <strong className="text-emerald-400">v{lottieData.current_version || "—"}</strong> ·
+                    Previous: <strong>{lottieData.previous_version ? `v${lottieData.previous_version}` : "None"}</strong> ·
+                    Active Asset: <code className="text-cyan-300">{lottieData.active_asset || "None"}</code>
+                  </p>
+                </div>
+              </div>
+              {lottieData.history.length === 0 ? (
+                <p className="text-xs text-slate-400">No Lottie Buddy1 version records found.</p>
+              ) : (
+                <div className="space-y-3">
+                  {lottieData.history.map((v: any) => (
+                    <div key={v.id} className="rounded-xl bg-white/5 border border-white/10 p-4 text-xs space-y-1">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span className="font-semibold text-white">
+                          v{v.version_number} · {v.asset_name} ({v.component_name})
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded font-semibold ${
+                            v.is_active ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-300"
+                          }`}
+                        >
+                          {v.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+                      <p className="text-slate-300">{v.update_description}</p>
+                      <p className="text-slate-500">
+                        SHA-256: <code>{v.asset_hash}</code> · By: {v.updated_by_name} ·{" "}
+                        {v.created_at?.slice(0, 19).replace("T", " ")}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 8. CHATBOT ANALYTICS */}
+        {tab === "chatbot" && chatbotStats && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              {[
+                { label: "Conversations", val: chatbotStats.total_conversations },
+                { label: "User Messages", val: chatbotStats.total_user_messages },
+                { label: "Successful Replies", val: chatbotStats.successful_responses },
+                { label: "Failed Requests", val: chatbotStats.failed_requests },
+                { label: "Avg Latency", val: `${chatbotStats.avg_response_time_ms} ms` },
+              ].map((s) => (
+                <div key={s.label} className="glass-card p-5">
+                  <p className="text-xs text-slate-400">{s.label}</p>
+                  <p className="font-display text-2xl font-bold text-white mt-1">{s.val}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="glass-card p-6">
+                <h3 className="font-display font-semibold text-white mb-3 flex items-center gap-2">
+                  <Bot className="w-5 h-5 text-electric-400" /> Questions by Subject
+                </h3>
+                {chatbotStats.subject_breakdown.length === 0 ? (
+                  <p className="text-xs text-slate-400">No chatbot messages recorded yet.</p>
+                ) : (
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chatbotStats.subject_breakdown}>
+                        <XAxis dataKey="subject" stroke="#94a3b8" fontSize={11} />
+                        <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "#0d1230",
+                            border: "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: "12px",
+                            color: "#fff",
+                          }}
+                        />
+                        <Bar dataKey="count" fill="#38bdf8" radius={[8, 8, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="glass-card p-6 space-y-3">
+                <h3 className="font-display font-semibold text-white">Recent Failed Chatbot Requests</h3>
+                {chatbotStats.recent_errors.length === 0 ? (
+                  <p className="text-xs text-emerald-300">Zero failed requests recorded.</p>
+                ) : (
+                  chatbotStats.recent_errors.map((err: any) => (
+                    <div key={err.id} className="rounded-xl bg-orange-500/10 border border-orange-400/25 p-3 text-xs">
+                      <div className="flex justify-between gap-2 text-orange-300 font-semibold">
+                        <span>{err.error_code || "error"}</span>
+                        <span>{err.created_at?.slice(0, 16).replace("T", " ")}</span>
+                      </div>
+                      <p className="text-slate-200 mt-1">{err.message}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 9. SYSTEM MONITORING + APP VERSION HISTORY */}
+        {tab === "system" && sysMon && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="glass-card p-5 space-y-1">
+                <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                  <Server className="w-4 h-4 text-emerald-400" /> Backend Status
+                </p>
+                <p className="font-display text-xl font-bold text-emerald-400 capitalize">{sysMon.backend_status}</p>
+                <p className="text-[11px] text-slate-500">Env: {sysMon.environment}</p>
+              </div>
+              <div className="glass-card p-5 space-y-1">
+                <p className="text-xs text-slate-400 flex items-center gap-1.5">
+                  <Database className="w-4 h-4 text-cyan-400" /> Database
+                </p>
+                <p className="font-display text-xl font-bold text-white capitalize">
+                  {sysMon.database.status} ({sysMon.database.dialect})
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {sysMon.database.size_kb ? `${sysMon.database.size_kb} KB` : "External DB"}
+                </p>
+              </div>
+              <div className="glass-card p-5 space-y-1">
+                <p className="text-xs text-slate-400">Gemini API</p>
+                <p className={`font-display text-xl font-bold ${sysMon.gemini_api.key_configured ? "text-emerald-400" : "text-orange-400"}`}>
+                  {sysMon.gemini_api.key_configured ? "Key Configured" : "Missing Key"}
+                </p>
+                <p className="text-[11px] text-slate-500">Model: {sysMon.gemini_api.model}</p>
+              </div>
+              <div className="glass-card p-5 space-y-1">
+                <p className="text-xs text-slate-400">OCR Pipeline</p>
+                <p className="font-display text-xl font-bold text-white capitalize">
+                  {sysMon.ocr.configured_engine}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Tesseract: {sysMon.ocr.tesseract_detected ? "Detected" : "Not found"} · Gemini Vision:{" "}
+                  {sysMon.ocr.gemini_vision_key_present ? "Ready" : "Off"}
+                </p>
+              </div>
+            </div>
+
+            {appVerData && (
+              <div className="glass-card p-6 space-y-3">
+                <h3 className="font-display font-semibold text-white">
+                  Application Version History (Current: v{appVerData.current_version})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Source of truth: <code>{appVerData.source}</code>
+                </p>
+                {appVerData.history.length === 0 ? (
+                  <p className="text-xs text-slate-400">No app version history records yet.</p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {appVerData.history.map((v: any) => (
+                      <div key={v.id} className="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-wrap justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-white">v{v.version_number}</span>
+                          {v.previous_version && <span className="text-slate-400 ml-2">(prev: v{v.previous_version})</span>}
+                          <p className="text-slate-300 mt-0.5">{v.description}</p>
+                        </div>
+                        <span className="text-slate-500">{v.created_at?.slice(0, 19).replace("T", " ")}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -299,27 +976,10 @@ export const AdminDashboardPage: React.FC = () => {
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="number"
-                  value={pdfYear}
-                  onChange={(e) => setPdfYear(Number(e.target.value))}
-                  className="input-futuristic"
-                  placeholder="Year"
-                />
-                <input
-                  value={pdfRef}
-                  onChange={(e) => setPdfRef(e.target.value)}
-                  className="input-futuristic"
-                  placeholder="Source Reference"
-                />
+                <input type="number" value={pdfYear} onChange={(e) => setPdfYear(Number(e.target.value))} className="input-futuristic" placeholder="Year" />
+                <input value={pdfRef} onChange={(e) => setPdfRef(e.target.value)} className="input-futuristic" placeholder="Source Reference" />
               </div>
-              <input
-                type="file"
-                required
-                accept=".pdf"
-                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                className="input-futuristic text-xs"
-              />
+              <input type="file" required accept=".pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} className="input-futuristic text-xs" />
               <button type="submit" disabled={uploading} className="btn-primary w-full py-2.5">
                 {uploading ? "Extracting & Checking Duplicates..." : "Upload & Process PDF"}
               </button>
@@ -328,12 +988,7 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="lg:col-span-6 glass-card p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display font-semibold text-white text-lg">Uploaded Paper Registry</h3>
-                <button
-                  type="button"
-                  disabled={importingDir}
-                  onClick={handleImportDataDir}
-                  className="btn-secondary text-xs py-1.5 px-3"
-                >
+                <button type="button" disabled={importingDir} onClick={handleImportDataDir} className="btn-secondary text-xs py-1.5 px-3">
                   {importingDir ? "Importing PDFs..." : "Import backend/data PDFs"}
                 </button>
               </div>
@@ -345,7 +1000,8 @@ export const AdminDashboardPage: React.FC = () => {
                       <span className="text-electric-400 font-mono">{p.academic_year}</span>
                     </div>
                     <p className="text-slate-400">
-                      {p.subject_name} · {p.questions_count} questions · Status: <span className="capitalize text-emerald-300">{p.extraction_status}</span>
+                      {p.subject_name} · {p.questions_count} questions · Status:{" "}
+                      <span className="capitalize text-emerald-300">{p.extraction_status}</span>
                     </p>
                   </div>
                 ))}
@@ -387,18 +1043,12 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {q.status !== "approved" && (
-                      <button
-                        onClick={() => handleModerateQuestion(q.id, "approved")}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-semibold inline-flex items-center gap-1"
-                      >
+                      <button onClick={() => handleModerateQuestion(q.id, "approved")} className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-semibold inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                       </button>
                     )}
                     {q.status !== "rejected" && (
-                      <button
-                        onClick={() => handleModerateQuestion(q.id, "rejected")}
-                        className="px-3 py-1.5 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-400/30 text-xs font-semibold inline-flex items-center gap-1"
-                      >
+                      <button onClick={() => handleModerateQuestion(q.id, "rejected")} className="px-3 py-1.5 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-400/30 text-xs font-semibold inline-flex items-center gap-1">
                         <XCircle className="w-3.5 h-3.5" /> Reject
                       </button>
                     )}
@@ -424,10 +1074,7 @@ export const AdminDashboardPage: React.FC = () => {
                       <p className="text-xs text-amber-300 font-semibold">{ev.review_reason}</p>
                       <p className="text-sm font-semibold text-white mt-1">{ev.question_text}</p>
                     </div>
-                    <button
-                      onClick={() => handleResolveFlagged(ev.evaluation_id, ev.max_marks)}
-                      className="btn-primary text-xs py-2 px-4 shrink-0 self-start"
-                    >
+                    <button onClick={() => handleResolveFlagged(ev.evaluation_id, ev.max_marks)} className="btn-primary text-xs py-2 px-4 shrink-0 self-start">
                       Assign Marks
                     </button>
                   </div>
@@ -455,30 +1102,10 @@ export const AdminDashboardPage: React.FC = () => {
                 <option key={s.id} value={s.id} className="bg-navy-950">{s.name}</option>
               ))}
             </select>
-            <input
-              required
-              value={chapName}
-              onChange={(e) => setChapName(e.target.value)}
-              placeholder="Chapter Name (e.g. Organic: Amines)"
-              className="input-futuristic"
-            />
+            <input required value={chapName} onChange={(e) => setChapName(e.target.value)} placeholder="Chapter Name (e.g. Organic: Amines)" className="input-futuristic" />
             <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                min={1}
-                value={chapNum}
-                onChange={(e) => setChapNum(Number(e.target.value))}
-                placeholder="Chapter #"
-                className="input-futuristic"
-              />
-              <input
-                type="number"
-                min={1}
-                value={chapWeight}
-                onChange={(e) => setChapWeight(Number(e.target.value))}
-                placeholder="Weightage Marks"
-                className="input-futuristic"
-              />
+              <input type="number" min={1} value={chapNum} onChange={(e) => setChapNum(Number(e.target.value))} placeholder="Chapter #" className="input-futuristic" />
+              <input type="number" min={1} value={chapWeight} onChange={(e) => setChapWeight(Number(e.target.value))} placeholder="Weightage Marks" className="input-futuristic" />
             </div>
             <button type="submit" className="btn-primary">Add Chapter</button>
           </form>
