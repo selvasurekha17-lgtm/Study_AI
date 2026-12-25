@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #050714;
+    color: #f1f5f9;
+  }
+
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 15% 12%, rgba(59, 130, 246, 0.14), transparent 36%),
+      radial-gradient(circle at 85% 20%, rgba(168, 85, 247, 0.14), transparent 34%),
+      radial-gradient(circle at 50% 88%, rgba(34, 211, 238, 0.08), transparent 40%),
+      linear-gradient(180deg, #050714 0%, #080c21 52%, #0a0820 100%);
+    background-attachment: fixed;
+  }
+
+  /* Custom sleek scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: rgba(8, 12, 33, 0.8);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(96, 165, 250, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(168, 85, 247, 0.5);
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-navy-900/65 backdrop-blur-xl border border-white/10 shadow-glass;
+  }
+
+  .glass-card {
+    @apply bg-navy-850/60 backdrop-blur-lg border border-white/10 rounded-2xl transition-all duration-300;
+  }
+
+  .glass-card-hover {
+    @apply hover:border-electric-400/40 hover:shadow-glow;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-white
+      bg-gradient-to-r from-electric-600 via-electric-500 to-neon-purple
+      shadow-glow hover:shadow-glow-purple hover:brightness-110 active:scale-[0.98]
+      transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-medium text-slate-200
+      bg-white/5 hover:bg-white/10 border border-white/15 hover:border-electric-400/40
+      transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .input-futuristic {
+    @apply w-full rounded-xl bg-navy-950/70 border border-white/15 px-4 py-2.5 text-sm text-white
+      placeholder:text-slate-500 focus:outline-none focus:border-electric-400 focus:ring-2
+      focus:ring-electric-500/25 transition-all duration-200;
+  }
+
+  .text-gradient {
+    @apply bg-gradient-to-r from-electric-400 via-cyan-300 to-neon-purple bg-clip-text text-transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
