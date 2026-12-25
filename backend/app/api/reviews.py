@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -13,10 +15,24 @@ from app.models.user import User
 
 router = APIRouter(prefix="/reviews", tags=["Student Reviews"])
 
+ALLOWED_CATEGORIES = {
+    "animations_design",
+    "ui",
+    "chatbot",
+    "test_generation",
+    "games",
+    "syllabus_content",
+    "performance",
+    "other",
+    # Backward compatibility for earlier submissions
+    "overall",
+    "tests",
+}
+
 
 class CreateReviewRequest(BaseModel):
     rating: int = Field(ge=1, le=5)
-    category: str = Field(default="overall", max_length=40)
+    category: str = Field(default="other", max_length=40)
     subject_name: str | None = Field(default=None, max_length=80)
     comment: str = Field(min_length=3, max_length=2000)
 
@@ -52,16 +68,38 @@ def submit_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    allowed_cats = {"overall", "chatbot", "tests", "games", "ui"}
-    cat = payload.category.lower().strip()
-    if cat not in allowed_cats:
-        cat = "overall"
+    cat = payload.category.lower().strip().replace(" ", "_").replace("&", "").replace("__", "_")
+    if cat not in ALLOWED_CATEGORIES:
+        cat = "other"
+    comment_clean = payload.comment.strip()
+    if len(comment_clean) < 3:
+        raise HTTPException(status_code=400, detail="Please enter at least 3 characters in your comment.")
+
+    # Duplicate submission guard (within 60 seconds)
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    dup = (
+        db.query(StudentReview)
+        .filter(
+            StudentReview.student_id == current_user.id,
+            StudentReview.rating == payload.rating,
+            StudentReview.category == cat,
+            StudentReview.comment == comment_clean,
+            StudentReview.created_at >= cutoff,
+        )
+        .first()
+    )
+    if dup:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You just submitted this exact review. Please avoid duplicate submissions.",
+        )
+
     rec = StudentReview(
         student_id=current_user.id,
         rating=payload.rating,
         category=cat,
         subject_name=(payload.subject_name or "").strip() or None,
-        comment=payload.comment.strip(),
+        comment=comment_clean,
     )
     db.add(rec)
     db.commit()

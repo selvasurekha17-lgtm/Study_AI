@@ -60,6 +60,7 @@ const AppRoutes: React.FC = () => (
     <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
     {/* Protected Admin Console */}
+    <Route path="/admin/login" element={<LoginPage />} />
     <Route path="/admin" element={<AdminRoute><AdminDashboardPage /></AdminRoute>} />
 
     <Route path="*" element={<Navigate to="/" replace />} />

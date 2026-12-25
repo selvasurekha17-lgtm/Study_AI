@@ -200,21 +200,37 @@ def syllabus_version_history(
 @router.post("/syllabus/check")
 def trigger_syllabus_check(
     request: Request,
+    academic_session: str = "2025-26",
     db: Session = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
-    rec = check_official_cbse_syllabus(db, admin_id=admin.id)
+    from app.services.syllabus_scheduler import CBSE_ACADEMIC_SOURCES, run_all_checks
+
+    if academic_session.lower() == "all":
+        state = run_all_checks(admin_id=admin.id)
+        log_audit(db, admin.id, "syllabus_all_sessions_checked", "syllabus_version", None, state, request)
+        return state
+
+    url_map = dict(CBSE_ACADEMIC_SOURCES)
+    target_url = url_map.get(academic_session, OFFICIAL_CBSE_SYLLABUS_URL)
+    rec = check_official_cbse_syllabus(
+        db,
+        source_url=target_url,
+        academic_session=academic_session,
+        admin_id=admin.id,
+    )
     log_audit(
         db,
         admin.id,
         "syllabus_source_checked",
         "syllabus_version",
         rec.id,
-        {"status": rec.update_status, "version": rec.version_number},
+        {"session": academic_session, "status": rec.update_status, "version": rec.version_number},
         request,
     )
     return {
         "id": rec.id,
+        "academic_session": rec.academic_session,
         "version_number": rec.version_number,
         "previous_version": rec.previous_version,
         "update_status": rec.update_status,

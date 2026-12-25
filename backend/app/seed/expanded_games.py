@@ -282,7 +282,26 @@ BRAIN_BREAK_ITEMS = [
         ["3", "2", "4", "5"],
         "3",
         "FINISHE(D) -> 1: F in FINISHED, 2: F in FILES, 3: F in OF. Most people miss the F in 'OF'!",
-    )
+    ),
+    # Additional varied Brain Break puzzles (60+ total pool)
+    ("riddle", "riddle", 1, "What has hands and a face, yet cannot hold anything or smile?", ["A clock", "A glove", "A painting", "A book"], "A clock", "Classic clock wordplay!"),
+    ("riddle", "riddle", 2, "I am full of holes, yet I still hold water. What am I?", ["A sponge", "A basket", "A flute", "A fence"], "A sponge", "Sponges absorb and trap water in tiny pores."),
+    ("riddle", "riddle", 2, "What runs all around a backyard without ever moving?", ["A fence", "A dog", "A hose", "A shadow"], "A fence", "A fence surrounds the entire yard while staying put."),
+    ("riddle", "riddle", 3, "I have branches, but no fruit, trunk, or leaves. What am I?", ["A bank", "A river", "A fern", "A chair"], "A bank", "Banks have local branches everywhere!"),
+    ("logic", "mcq", 2, "If it takes 1 hour to boil 1 egg, roughly how long does it take to boil 4 eggs together in one pot?", ["1 hour", "4 hours", "2 hours", "30 minutes"], "1 hour", "All four eggs boil simultaneously in the same pot!"),
+    ("logic", "mcq", 1, "Which is heavier: a kilogram of feathers or a kilogram of steel bricks?", ["They weigh the exact same (1 kg)", "Steel bricks", "Feathers", "Depends on colour"], "They weigh the exact same (1 kg)", "A kilogram is a kilogram regardless of material."),
+    ("logic", "true_false", 2, "True or False: In a leap year, February has 29 days and the whole year has 366 days.", ["True", "False"], "True", "Leap years add an extra day to stay aligned with Earth's orbit."),
+    ("pattern", "mcq", 2, "Spot the next letter: A, C, F, J, O, ___", ["U", "T", "S", "V"], "U", "Gaps grow by 1 each step: +2, +3, +4, +5, +6 -> U!"),
+    ("pattern", "mcq", 1, "Which shape does NOT belong: Circle, Oval, Triangle, Ellipse?", ["Triangle", "Circle", "Oval", "Ellipse"], "Triangle", "Triangle has straight sides and corners; the others are curved."),
+    ("observation", "mcq", 1, "Which month of the year has 30 days AND starts with the letter 'A'?", ["April", "August", "December", "June"], "April", "August has 31 days; April has 30 days!"),
+    ("spatial", "mcq", 2, "Looking at a digital clock reading 12:21, if you flip it upside down or mirror it, what stays symmetric?", ["The digits read the same palindrome forward and back", "It becomes 21:12", "It turns blank", "It shows 00:00"], "The digits read the same palindrome forward and back", "12:21 is a classic mirror-time palindrome!"),
+    ("number_shape", "mcq", 2, "How many total squares (small and big) exist on a tiny 2×2 grid?", ["5", "4", "6", "8"], "5", "Four 1×1 small squares plus one 2×2 outer square = 5!"),
+    ("number_shape", "mcq", 1, "What is the only temperature where Celsius and Fahrenheit read the exact same number?", ["-40°", "0°", "32°", "100°"], "-40°", "At -40°, both Celsius and Fahrenheit meet!"),
+    ("trivia", "mcq", 1, "Which ocean is the largest and deepest on Earth?", ["Pacific Ocean", "Atlantic Ocean", "Indian Ocean", "Arctic Ocean"], "Pacific Ocean", "The Pacific covers more area than all land combined."),
+    ("trivia", "mcq", 2, "Which city is famously nicknamed the 'City of Canals'?", ["Venice", "Prague", "Lisbon", "Dublin"], "Venice", "Venice in Italy is built across more than 100 small islands."),
+    ("trivia", "mcq", 1, "How many sides does a standard honeycomb cell have?", ["6 (hexagon)", "5 (pentagon)", "8 (octagon)", "4 (square)"], "6 (hexagon)", "Hexagons pack tightly using the least wax for maximum space."),
+    ("creative", "mcq", 1, "What can you catch easily, yet never throw across a room?", ["A cold", "A frisbee", "A ball", "A balloon"], "A cold", "Playful everyday idiom!"),
+    ("creative", "mcq", 2, "What goes up and down all day without ever moving from its spot?", ["A staircase", "A kite", "An elevator cable", "A sparrow"], "A staircase", "Stairs stay fixed while people climb up and down!"),
 ]
 
 

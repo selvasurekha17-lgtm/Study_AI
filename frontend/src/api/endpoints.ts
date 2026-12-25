@@ -207,19 +207,25 @@ export const api = {
   adminUploadLottieAsset: (formData: FormData) =>
     apiRequest<any>("/versions/lottie-buddy/upload", { method: "POST", body: formData }),
   adminSyllabusVersions: () => apiRequest<any>("/versions/syllabus"),
-  adminCheckSyllabus: () => apiRequest<any>("/versions/syllabus/check", { method: "POST" }),
+  adminCheckSyllabus: (academicSession = "all") =>
+    apiRequest<any>(`/versions/syllabus/check?academic_session=${encodeURIComponent(academicSession)}`, {
+      method: "POST",
+    }),
 
   // Admin
   adminOverview: () => apiRequest<any>("/admin/overview"),
   adminStudents: () => apiRequest<any[]>("/admin/students"),
   adminActivity: () => apiRequest<any>("/admin/activity"),
   adminPerformanceAnalytics: () => apiRequest<any>("/admin/performance-analytics"),
+  adminGameAnalytics: () => apiRequest<any>("/admin/game-analytics"),
   adminReviews: () => apiRequest<any>("/admin/reviews"),
   adminUpdateReview: (id: number, payload: { admin_reply?: string; is_flagged?: boolean }) =>
     apiRequest<any>(`/admin/reviews/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  adminDeleteReview: (id: number) =>
+    apiRequest<any>(`/admin/reviews/${id}`, { method: "DELETE" }),
   adminChatbotAnalytics: () => apiRequest<any>("/admin/chatbot-analytics"),
   adminSystemMonitoring: () => apiRequest<any>("/admin/system-monitoring"),
   adminPapers: () => apiRequest<any[]>("/admin/papers"),

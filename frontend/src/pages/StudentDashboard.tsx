@@ -71,13 +71,13 @@ export const StudentDashboard: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5" />
               CBSE Class 12 Board Preparation
             </div>
-            {user?.full_name ? (
+            {user?.full_name && user.full_name.trim().length > 0 ? (
               <div className="pt-1 pb-1" data-testid="dashboard-welcome-flap">
                 <SplitFlapText
-                  text={`WELCOME ${user.full_name.trim().split(/\s+/)[0]}!`}
+                  text={`WELCOME, ${user.full_name.trim().split(/\s+/)[0].replace(/[^a-zA-Z'-]/g, "") || user.full_name.trim()}!`}
                   size="lg"
                   accent="blue"
-                  triggerKey={user.id}
+                  triggerKey={`welcome-${user.id}-${user.full_name}`}
                   reducedMotion={Boolean(user.profile?.reduced_motion)}
                 />
               </div>

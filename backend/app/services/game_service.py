@@ -505,6 +505,11 @@ def finish_game_session(db: Session, student_id: int, session_id: int) -> dict:
         raise HTTPException(status_code=404, detail="Game session not found.")
     unlocked = _finalize_session(db, session, "completed")
     cd = _as_utc(session.cooldown_until)
+    started = _as_utc(session.started_at)
+    finished = _as_utc(session.finished_at)
+    elapsed = max(0, int((finished - started).total_seconds())) if (started and finished) else 0
+    incorrect = max(0, session.questions_answered - session.correct_answers)
+    accuracy = round((session.correct_answers / session.questions_answered) * 100.0, 1) if session.questions_answered > 0 else 0.0
     return {
         "session_id": session.id,
         "game_name": session.game_name,
@@ -513,6 +518,9 @@ def finish_game_session(db: Session, student_id: int, session_id: int) -> dict:
         "xp_earned": session.xp_earned,
         "questions_answered": session.questions_answered,
         "correct_answers": session.correct_answers,
+        "incorrect_answers": incorrect,
+        "accuracy_pct": accuracy,
+        "time_taken_seconds": elapsed,
         "max_streak": session.max_streak,
         "cooldown_until": cd.isoformat() if cd else None,
         "cooldown_seconds": settings.GAME_COOLDOWN_SECONDS,
@@ -757,6 +765,11 @@ def answer_brain_break(
 
     db.commit()
     db.refresh(session)
+    started = _as_utc(session.started_at)
+    finished = _as_utc(session.finished_at)
+    elapsed = max(0, int((finished - started).total_seconds())) if (started and finished) else 0
+    incorrect = max(0, session.questions_answered - session.correct_answers)
+    accuracy = round((session.correct_answers / session.questions_answered) * 100.0, 1) if session.questions_answered > 0 else 0.0
     return {
         "session_status": session.status,
         "is_correct": is_correct,
@@ -768,6 +781,9 @@ def answer_brain_break(
         "max_streak": session.max_streak,
         "questions_answered": session.questions_answered,
         "correct_answers": session.correct_answers,
+        "incorrect_answers": incorrect,
+        "accuracy_pct": accuracy,
+        "time_taken_seconds": elapsed,
         "target_questions": session.target_questions,
         "next_item": _serialize_bb_item(next_item),
     }

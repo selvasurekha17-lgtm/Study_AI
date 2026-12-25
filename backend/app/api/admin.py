@@ -22,8 +22,8 @@ from app.models.chatbot import ChatConversation, ChatMessage
 from app.models.curriculum import Chapter, Subject
 from app.models.evaluation import Evaluation
 from app.models.exam import StudentAnswer, Test
-from app.models.game import GameSession
-from app.models.game_ext import BrainBreakSession
+from app.models.game import GameItem, GameSession
+from app.models.game_ext import BrainBreakItem, BrainBreakSession, StudentBrainBreakSeen, StudentGameItemSeen
 from app.models.platform import (
     LottieBuddyVersion,
     StudentLoginSession,
@@ -856,6 +856,73 @@ def admin_update_review(
     return {"id": rec.id, "admin_reply": rec.admin_reply, "is_flagged": rec.is_flagged}
 
 
+@router.delete("/reviews/{review_id}")
+def admin_delete_review(
+    review_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    rec = db.query(StudentReview).filter(StudentReview.id == review_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Review not found.")
+    db.delete(rec)
+    db.commit()
+    log_audit(db, admin.id, "review_deleted", "student_review", review_id, request=request)
+    return {"deleted": True, "id": review_id}
+
+
+@router.get("/game-analytics")
+def admin_game_analytics(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    subjects = db.query(Subject).order_by(Subject.display_order).all()
+    subject_stats = []
+    for s in subjects:
+        sessions = db.query(GameSession).filter(GameSession.subject_id == s.id).all()
+        completed = [x for x in sessions if x.status in ("completed", "expired")]
+        pool_size = db.query(GameItem).filter(GameItem.subject_id == s.id).count()
+        seen_entries = (
+            db.query(StudentGameItemSeen)
+            .join(GameItem, GameItem.id == StudentGameItemSeen.game_item_id)
+            .filter(GameItem.subject_id == s.id)
+            .count()
+        )
+        avg_score = round(sum(x.score for x in completed) / len(completed), 1) if completed else 0.0
+        comp_rate = round((len(completed) / len(sessions)) * 100.0, 1) if sessions else 0.0
+        subject_stats.append(
+            {
+                "subject_id": s.id,
+                "subject_name": s.name,
+                "game_name": s.game_name,
+                "accent_color": s.accent_color,
+                "pool_size": pool_size,
+                "total_sessions": len(sessions),
+                "completed_sessions": len(completed),
+                "completion_rate_pct": comp_rate,
+                "average_score": avg_score,
+                "unique_seen_records": seen_entries,
+            }
+        )
+
+    bb_sessions = db.query(BrainBreakSession).all()
+    bb_completed = [x for x in bb_sessions if x.status == "completed"]
+    bb_pool = db.query(BrainBreakItem).count()
+    bb_seen = db.query(StudentBrainBreakSeen).count()
+    return {
+        "subjects": subject_stats,
+        "brain_break": {
+            "pool_size": bb_pool,
+            "total_sessions": len(bb_sessions),
+            "completed_sessions": len(bb_completed),
+            "completion_rate_pct": round((len(bb_completed) / len(bb_sessions)) * 100.0, 1) if bb_sessions else 0.0,
+            "average_score": round(sum(x.score for x in bb_completed) / len(bb_completed), 1) if bb_completed else 0.0,
+            "unique_seen_records": bb_seen,
+        },
+    }
+
+
 @router.get("/chatbot-analytics")
 def admin_chatbot_analytics(
     db: Session = Depends(get_db),
@@ -944,6 +1011,8 @@ def admin_system_monitoring(
         "tesseract_detected": bool(tesseract_path),
     }
 
+    from app.services.syllabus_scheduler import read_scheduler_status
+
     app_ver = get_real_app_version()
     active_lottie = (
         db.query(LottieBuddyVersion)
@@ -956,11 +1025,25 @@ def admin_system_monitoring(
         .order_by(SyllabusVersion.created_at.desc())
         .first()
     )
+    q_count = db.query(Question).count()
+    component_versions = [
+        {"name": "Application", "version": app_ver["version_number"], "source": app_ver["source"]},
+        {"name": "Lottie Buddy1 Asset", "version": active_lottie.version_number if active_lottie else "—", "source": active_lottie.asset_name if active_lottie else "missing"},
+        {"name": "Chatbot (Gemini)", "version": "1.1.0", "source": "backend/app/api/chatbot.py"},
+        {"name": "SplitFlapText", "version": "1.1.0", "source": "frontend/src/components/animations/SplitFlapText.tsx"},
+        {"name": "DecryptedText", "version": "1.0.0", "source": "frontend/src/components/animations/DecryptedText.tsx"},
+        {"name": "SlingButton", "version": "1.0.0", "source": "frontend/src/components/animations/SlingButton.tsx"},
+        {"name": "AgentRelay", "version": "1.0.0", "source": "frontend/src/components/animations/AgentRelay.tsx"},
+        {"name": "CBSE Syllabus", "version": active_syllabus.version_number if active_syllabus else "unchecked", "source": active_syllabus.academic_session if active_syllabus else "2025-26 / 2026-27"},
+        {"name": "Question Bank", "version": f"{q_count} items", "source": "questions table"},
+    ]
 
     return {
         "backend_status": "healthy",
         "environment": settings.ENVIRONMENT,
         "app_version": app_ver,
+        "component_versions": component_versions,
+        "syllabus_scheduler": read_scheduler_status(),
         "database": {
             "status": "connected" if db_ok else "error",
             "dialect": "sqlite" if settings.is_sqlite else "postgresql",

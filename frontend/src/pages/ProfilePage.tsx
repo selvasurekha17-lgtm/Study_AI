@@ -1,9 +1,24 @@
 import React, { useEffect, useState } from "react";
 import { MessageSquarePlus, Save, ShieldCheck, Star, UserCircle } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
+import { SplitFlapText } from "../components/animations/SplitFlapText";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../api/endpoints";
+
+const FEEDBACK_CATEGORIES = [
+  { id: "animations_design", label: "Animations & Design" },
+  { id: "ui", label: "User Interface" },
+  { id: "chatbot", label: "Chatbot" },
+  { id: "test_generation", label: "Test Generation" },
+  { id: "games", label: "Games" },
+  { id: "syllabus_content", label: "Syllabus & Content" },
+  { id: "performance", label: "Performance" },
+  { id: "other", label: "Other" },
+];
+
+const formatCategoryLabel = (cat: string) =>
+  FEEDBACK_CATEGORIES.find((c) => c.id === cat)?.label || cat.replace(/_/g, " ");
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -20,7 +35,7 @@ export const ProfilePage: React.FC = () => {
 
   // Student review state
   const [reviewRating, setReviewRating] = useState(5);
-  const [reviewCat, setReviewCat] = useState("overall");
+  const [reviewCat, setReviewCat] = useState("animations_design");
   const [reviewComment, setReviewComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
   const [myReviews, setMyReviews] = useState<any[]>([]);
@@ -154,9 +169,18 @@ export const ProfilePage: React.FC = () => {
 
         {/* Share Platform Review (persisted for Admin Reviews tab) */}
         <div className="pt-6 border-t border-white/10 space-y-4">
-          <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
-            <MessageSquarePlus className="w-5 h-5 text-electric-400" /> Share Feedback &amp; Reviews
-          </h3>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs text-electric-400 font-semibold">
+              <MessageSquarePlus className="w-4 h-4" /> Student Feedback Portal
+            </div>
+            <SplitFlapText
+              text="SHARE FEEDBACK & REVIEWS"
+              size="sm"
+              accent="purple"
+              triggerKey="feedback-heading"
+              reducedMotion={Boolean(user?.profile?.reduced_motion)}
+            />
+          </div>
           <form onSubmit={handleReviewSubmit} className="space-y-3">
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-1">
@@ -181,11 +205,11 @@ export const ProfilePage: React.FC = () => {
                 onChange={(e) => setReviewCat(e.target.value)}
                 className="input-futuristic w-auto text-xs py-1.5"
               >
-                <option value="overall" className="bg-navy-950">Overall Platform</option>
-                <option value="chatbot" className="bg-navy-950">Lottie Buddy1 Chatbot</option>
-                <option value="tests" className="bg-navy-950">Practice Tests</option>
-                <option value="games" className="bg-navy-950">Games &amp; Brain Break</option>
-                <option value="ui" className="bg-navy-950">Animations &amp; Design</option>
+                {FEEDBACK_CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-navy-950">
+                    {c.label}
+                  </option>
+                ))}
               </select>
             </div>
             <textarea
@@ -207,7 +231,9 @@ export const ProfilePage: React.FC = () => {
               {myReviews.map((r) => (
                 <div key={r.id} className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-amber-300 font-semibold">{"★".repeat(r.rating)} · {r.category}</span>
+                    <span className="text-amber-300 font-semibold">
+                      {"★".repeat(r.rating)} · {formatCategoryLabel(r.category)}
+                    </span>
                     <span className="text-slate-500">{r.created_at?.slice(0, 10)}</span>
                   </div>
                   <p className="text-slate-200">{r.comment}</p>

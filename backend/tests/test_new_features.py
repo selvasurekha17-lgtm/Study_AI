@@ -214,6 +214,7 @@ class TestNewFeaturesEndToEnd(unittest.TestCase):
             "/api/v1/versions/syllabus",
             "/api/v1/admin/activity",
             "/api/v1/admin/performance-analytics",
+            "/api/v1/admin/game-analytics",
             "/api/v1/admin/reviews",
             "/api/v1/admin/chatbot-analytics",
             "/api/v1/admin/system-monitoring",
@@ -230,6 +231,14 @@ class TestNewFeaturesEndToEnd(unittest.TestCase):
         )
         self.assertEqual(rev_post.status_code, 201)
         rev_id = rev_post.json()["id"]
+
+        # Duplicate review within 60s must be rejected (409)
+        rev_dup = self.client.post(
+            "/api/v1/reviews",
+            headers=self._hdr(self.student_a_token),
+            json={"rating": 5, "category": "chatbot", "comment": "Lottie Buddy is super clear!"},
+        )
+        self.assertEqual(rev_dup.status_code, 409)
 
         admin_rev = self.client.get("/api/v1/admin/reviews", headers=self._hdr(self.admin_token))
         self.assertEqual(admin_rev.status_code, 200)
@@ -261,6 +270,19 @@ class TestNewFeaturesEndToEnd(unittest.TestCase):
         act_text = self.client.get("/api/v1/admin/activity", headers=self._hdr(self.admin_token)).text
         self.assertNotIn("password_hash", act_text)
         self.assertNotIn("argon2", act_text)
+
+        # Confirm system monitoring includes component versions & syllabus scheduler
+        sys_data = self.client.get("/api/v1/admin/system-monitoring", headers=self._hdr(self.admin_token)).json()
+        self.assertIn("component_versions", sys_data)
+        self.assertGreaterEqual(len(sys_data["component_versions"]), 8)
+        self.assertIn("syllabus_scheduler", sys_data)
+
+        # Confirm admin review delete moderation works
+        del_r = self.client.delete(
+            f"/api/v1/admin/reviews/{rev_id}",
+            headers=self._hdr(self.admin_token),
+        )
+        self.assertEqual(del_r.status_code, 200)
 
 
 if __name__ == "__main__":

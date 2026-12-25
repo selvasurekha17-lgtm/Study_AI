@@ -38,6 +38,7 @@ type AdminTab =
   | "students"
   | "activity"
   | "performance"
+  | "games"
   | "reviews"
   | "syllabus"
   | "lottie"
@@ -69,7 +70,10 @@ export const AdminDashboardPage: React.FC = () => {
   // Extended monitoring data
   const [activity, setActivity] = useState<any>(null);
   const [perf, setPerf] = useState<any>(null);
+  const [gameStats, setGameStats] = useState<any>(null);
   const [reviewsData, setReviewsData] = useState<any>(null);
+  const [reviewCatFilter, setReviewCatFilter] = useState("all");
+  const [reviewRatingFilter, setReviewRatingFilter] = useState("all");
   const [syllabusData, setSyllabusData] = useState<any>(null);
   const [lottieData, setLottieData] = useState<any>(null);
   const [chatbotStats, setChatbotStats] = useState<any>(null);
@@ -110,6 +114,7 @@ export const AdminDashboardPage: React.FC = () => {
         subjs,
         act,
         pf,
+        gs,
         rev,
         syl,
         lot,
@@ -125,6 +130,7 @@ export const AdminDashboardPage: React.FC = () => {
         api.getSubjects(),
         api.adminActivity(),
         api.adminPerformanceAnalytics(),
+        api.adminGameAnalytics(),
         api.adminReviews(),
         api.adminSyllabusVersions(),
         api.adminLottieVersions(),
@@ -140,6 +146,7 @@ export const AdminDashboardPage: React.FC = () => {
       setSubjects(subjs);
       setActivity(act);
       setPerf(pf);
+      setGameStats(gs);
       setReviewsData(rev);
       setSyllabusData(syl);
       setLottieData(lot);
@@ -277,13 +284,38 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleCheckSyllabus = async () => {
+  const handleDeleteReview = async (reviewId: number) => {
+    if (!window.confirm("Delete this review permanently?")) return;
+    try {
+      await api.adminDeleteReview(reviewId);
+      toast.push("Review removed.", "success");
+      const rev = await api.adminReviews();
+      setReviewsData(rev);
+    } catch (err: any) {
+      toast.push(err.message, "error");
+    }
+  };
+
+  const handleToggleFlagReview = async (reviewId: number, currentFlag: boolean) => {
+    try {
+      await api.adminUpdateReview(reviewId, { is_flagged: !currentFlag });
+      toast.push(!currentFlag ? "Review flagged." : "Review unflagged.", "success");
+      const rev = await api.adminReviews();
+      setReviewsData(rev);
+    } catch (err: any) {
+      toast.push(err.message, "error");
+    }
+  };
+
+  const handleCheckSyllabus = async (session = "all") => {
     setCheckingSyllabus(true);
     try {
-      const res = await api.adminCheckSyllabus();
+      const res = await api.adminCheckSyllabus(session);
       toast.push(
         res.extraction_errors
           ? `Check completed with error: ${res.extraction_errors}`
+          : session === "all"
+          ? "Checked 2025-26 & 2026-27 official CBSE syllabus sources."
           : `Syllabus check complete: ${res.update_status} (v${res.version_number}).`,
         res.extraction_errors ? "error" : "success"
       );
@@ -330,6 +362,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: "students", label: `Students (${students.length})` },
     { id: "activity", label: "Student Activity" },
     { id: "performance", label: "Performance Analytics" },
+    { id: "games", label: "Game Analytics" },
     { id: "reviews", label: `Reviews (${reviewsData?.total_reviews ?? 0})` },
     { id: "syllabus", label: "Syllabus Updates" },
     { id: "lottie", label: "Lottie Buddy1 Updates" },
@@ -608,35 +641,147 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* 5. REVIEWS */}
-        {tab === "reviews" && reviewsData && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        {/* GAME ANALYTICS */}
+        {tab === "games" && gameStats && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="glass-card p-5">
-                <p className="text-xs text-slate-400">Total Reviews</p>
-                <p className="font-display text-2xl font-bold text-white">{reviewsData.total_reviews}</p>
+                <p className="text-xs text-slate-400">Brain Break Pool</p>
+                <p className="font-display text-2xl font-bold text-fuchsia-300">{gameStats.brain_break.pool_size} puzzles</p>
               </div>
               <div className="glass-card p-5">
-                <p className="text-xs text-slate-400">Average Rating</p>
-                <p className="font-display text-2xl font-bold text-amber-300 flex items-center gap-1.5">
-                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
-                  {reviewsData.average_rating || "—"}
-                </p>
+                <p className="text-xs text-slate-400">Brain Break Sessions</p>
+                <p className="font-display text-2xl font-bold text-white">{gameStats.brain_break.total_sessions}</p>
+              </div>
+              <div className="glass-card p-5">
+                <p className="text-xs text-slate-400">Brain Break Completion</p>
+                <p className="font-display text-2xl font-bold text-emerald-400">{gameStats.brain_break.completion_rate_pct}%</p>
+              </div>
+              <div className="glass-card p-5">
+                <p className="text-xs text-slate-400">Brain Break Avg Score</p>
+                <p className="font-display text-2xl font-bold text-cyan-300">{gameStats.brain_break.average_score}</p>
               </div>
             </div>
 
-            {reviewsData.reviews.length === 0 ? (
+            <div className="glass-card p-6 overflow-x-auto">
+              <h3 className="font-display font-semibold text-white mb-4">Subject Game Analytics &amp; Pool Coverage</h3>
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-400 border-b border-white/10">
+                  <tr>
+                    <th className="py-2 pr-3">Subject</th>
+                    <th className="py-2 px-3">Game</th>
+                    <th className="py-2 px-3">Unique Pool</th>
+                    <th className="py-2 px-3">Sessions</th>
+                    <th className="py-2 px-3">Completion</th>
+                    <th className="py-2 px-3">Avg Score</th>
+                    <th className="py-2 pl-3">Seen Tracking Rows</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {gameStats.subjects.map((g: any) => (
+                    <tr key={g.subject_id}>
+                      <td className="py-2.5 pr-3 font-medium text-white">{g.subject_name}</td>
+                      <td className="py-2.5 px-3 text-slate-300">{g.game_name}</td>
+                      <td className="py-2.5 px-3 font-mono text-cyan-300">{g.pool_size}</td>
+                      <td className="py-2.5 px-3 text-slate-200">{g.total_sessions}</td>
+                      <td className="py-2.5 px-3 text-emerald-400">{g.completion_rate_pct}%</td>
+                      <td className="py-2.5 px-3 font-mono text-amber-300">{g.average_score}</td>
+                      <td className="py-2.5 pl-3 text-slate-400">{g.unique_seen_records}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 5. REVIEWS */}
+        {tab === "reviews" && reviewsData && (() => {
+          const allReviews: any[] = reviewsData.reviews || [];
+          const filteredReviews = allReviews.filter((r) => {
+            if (reviewCatFilter !== "all" && r.category !== reviewCatFilter) return false;
+            if (reviewRatingFilter !== "all" && String(r.rating) !== reviewRatingFilter) return false;
+            return true;
+          });
+          const ratingTrend = [1, 2, 3, 4, 5].map((star) => ({
+            stars: `${star}★`,
+            count: allReviews.filter((r) => r.rating === star).length,
+          }));
+          return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-5 grid grid-cols-2 gap-4">
+                <div className="glass-card p-5">
+                  <p className="text-xs text-slate-400">Total Reviews</p>
+                  <p className="font-display text-2xl font-bold text-white">{reviewsData.total_reviews}</p>
+                </div>
+                <div className="glass-card p-5">
+                  <p className="text-xs text-slate-400">Average Rating</p>
+                  <p className="font-display text-2xl font-bold text-amber-300 flex items-center gap-1.5">
+                    <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                    {reviewsData.average_rating || "—"}
+                  </p>
+                </div>
+                <div className="col-span-2 glass-card p-4 flex flex-wrap gap-2 items-center">
+                  <select
+                    value={reviewCatFilter}
+                    onChange={(e) => setReviewCatFilter(e.target.value)}
+                    className="input-futuristic w-auto text-xs py-1.5"
+                  >
+                    <option value="all" className="bg-navy-950">All Categories</option>
+                    <option value="animations_design" className="bg-navy-950">Animations &amp; Design</option>
+                    <option value="ui" className="bg-navy-950">User Interface</option>
+                    <option value="chatbot" className="bg-navy-950">Chatbot</option>
+                    <option value="test_generation" className="bg-navy-950">Test Generation</option>
+                    <option value="games" className="bg-navy-950">Games</option>
+                    <option value="syllabus_content" className="bg-navy-950">Syllabus &amp; Content</option>
+                    <option value="performance" className="bg-navy-950">Performance</option>
+                    <option value="other" className="bg-navy-950">Other</option>
+                  </select>
+                  <select
+                    value={reviewRatingFilter}
+                    onChange={(e) => setReviewRatingFilter(e.target.value)}
+                    className="input-futuristic w-auto text-xs py-1.5"
+                  >
+                    <option value="all" className="bg-navy-950">All Ratings</option>
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={String(n)} className="bg-navy-950">{n} Stars</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="lg:col-span-7 glass-card p-4 h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={ratingTrend}>
+                    <XAxis dataKey="stars" stroke="#94a3b8" fontSize={11} />
+                    <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0d1230",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: "12px",
+                        color: "#fff",
+                      }}
+                    />
+                    <Bar dataKey="count" fill="#fbbf24" radius={[6, 6, 0, 0]} name="Reviews" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {filteredReviews.length === 0 ? (
               <div className="glass-card p-8 text-center text-sm text-slate-400">
-                No student reviews submitted yet. Students can submit reviews from their Profile page.
+                No matching student reviews found.
               </div>
             ) : (
-              reviewsData.reviews.map((r: any) => (
-                <div key={r.id} className="glass-card p-5 space-y-2">
+              filteredReviews.map((r: any) => (
+                <div key={r.id} className={`glass-card p-5 space-y-2 ${r.is_flagged ? "border-orange-400/45" : ""}`}>
                   <div className="flex flex-wrap justify-between gap-2 text-xs">
                     <span className="font-semibold text-white">
                       {r.student_name}{" "}
                       <span className="text-amber-300 ml-2">{"★".repeat(r.rating)}</span>
-                      <span className="text-slate-400 ml-2 capitalize">· {r.category}</span>
+                      <span className="text-slate-400 ml-2 capitalize">· {r.category.replace(/_/g, " ")}</span>
+                      {r.is_flagged && <span className="ml-2 px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300">Flagged</span>}
                     </span>
                     <span className="text-slate-500">{r.created_at?.slice(0, 16).replace("T", " ")}</span>
                   </div>
@@ -646,17 +791,32 @@ export const AdminDashboardPage: React.FC = () => {
                       <strong>Admin Reply:</strong> {r.admin_reply}
                     </p>
                   )}
-                  <button
-                    onClick={() => handleReplyReview(r.id)}
-                    className="btn-secondary text-xs py-1 px-3 inline-flex items-center gap-1"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" /> {r.admin_reply ? "Edit Reply" : "Reply"}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => handleReplyReview(r.id)}
+                      className="btn-secondary text-xs py-1 px-3 inline-flex items-center gap-1"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" /> {r.admin_reply ? "Edit Reply" : "Reply"}
+                    </button>
+                    <button
+                      onClick={() => handleToggleFlagReview(r.id, Boolean(r.is_flagged))}
+                      className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs"
+                    >
+                      {r.is_flagged ? "Unflag" : "Flag"}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteReview(r.id)}
+                      className="px-3 py-1 rounded-lg bg-orange-500/15 border border-orange-400/30 text-orange-200 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* 6. SYLLABUS UPDATES */}
         {tab === "syllabus" && syllabusData && (
@@ -686,14 +846,30 @@ export const AdminDashboardPage: React.FC = () => {
                   {syllabusData.last_successful_update_at?.slice(0, 19).replace("T", " ") || "None"}
                 </p>
               </div>
-              <button
-                onClick={handleCheckSyllabus}
-                disabled={checkingSyllabus}
-                className="btn-primary text-xs py-2.5 px-5"
-              >
-                <RefreshCw className={`w-4 h-4 ${checkingSyllabus ? "animate-spin" : ""}`} />
-                {checkingSyllabus ? "Checking CBSE..." : "Check Official CBSE Source"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => handleCheckSyllabus("2025-26")}
+                  disabled={checkingSyllabus}
+                  className="btn-secondary text-xs py-2 px-3.5"
+                >
+                  Check 2025–26
+                </button>
+                <button
+                  onClick={() => handleCheckSyllabus("2026-27")}
+                  disabled={checkingSyllabus}
+                  className="btn-secondary text-xs py-2 px-3.5"
+                >
+                  Check 2026–27
+                </button>
+                <button
+                  onClick={() => handleCheckSyllabus("all")}
+                  disabled={checkingSyllabus}
+                  className="btn-primary text-xs py-2 px-4"
+                >
+                  <RefreshCw className={`w-4 h-4 ${checkingSyllabus ? "animate-spin" : ""}`} />
+                  {checkingSyllabus ? "Checking..." : "Check Both"}
+                </button>
+              </div>
             </div>
 
             {syllabusData.extraction_errors && (
@@ -916,6 +1092,43 @@ export const AdminDashboardPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {sysMon.component_versions && (
+              <div className="glass-card p-6 space-y-3 overflow-x-auto">
+                <h3 className="font-display font-semibold text-white">Component &amp; Asset Version Registry</h3>
+                <table className="w-full text-xs text-left">
+                  <thead className="text-slate-400 border-b border-white/10">
+                    <tr>
+                      <th className="py-2 pr-3">Component</th>
+                      <th className="py-2 px-3">Version</th>
+                      <th className="py-2 pl-3">Source</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {sysMon.component_versions.map((cv: any) => (
+                      <tr key={cv.name}>
+                        <td className="py-2 pr-3 font-medium text-white">{cv.name}</td>
+                        <td className="py-2 px-3 font-mono text-emerald-400">{cv.version}</td>
+                        <td className="py-2 pl-3 text-slate-400 font-mono">{cv.source}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {sysMon.syllabus_scheduler && (
+              <div className="glass-card p-5 text-xs space-y-1">
+                <h3 className="font-display font-semibold text-white text-sm">Persistent Syllabus Scheduler</h3>
+                <p className="text-slate-300">
+                  Sessions Monitored: <strong>{(sysMon.syllabus_scheduler.sessions_monitored || []).join(", ")}</strong> ·
+                  Last Run: <strong>{sysMon.syllabus_scheduler.last_run_at?.slice(0, 19).replace("T", " ") || "Never run yet"}</strong>
+                </p>
+                <p className="text-slate-400">
+                  Worker Command: <code className="text-cyan-300">{sysMon.syllabus_scheduler.command}</code>
+                </p>
+              </div>
+            )}
 
             {appVerData && (
               <div className="glass-card p-6 space-y-3">

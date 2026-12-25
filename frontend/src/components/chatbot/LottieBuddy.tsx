@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Lottie, type LottieHandle } from "lottie-react";
+import { Lottie } from "lottie-react";
 import {
   AlertTriangle,
   History,
   Loader2,
   Plus,
-  Send,
   Sparkles,
   ThumbsUp,
   Trash2,
@@ -14,6 +13,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import bundledRobotData from "../../assets/lottie/lottie-buddy.json";
 import { DecryptedText } from "../animations/DecryptedText";
+import { SlingButton } from "../animations/SlingButton";
 import { api } from "../../api/endpoints";
 import { API_BASE_URL } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -131,21 +131,19 @@ export const LottieBuddy: React.FC = () => {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [loadingConv, setLoadingConv] = useState(false);
 
-  const btnLottieRef = useRef<LottieHandle | null>(null);
-  const panelLottieRef = useRef<LottieHandle | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = Boolean(user?.profile?.reduced_motion);
 
-  // Derive authenticated student's first name dynamically (never hardcoded!)
+  // Derive authenticated student's first name dynamically (never hardcoded, never ID/email!)
   const studentDisplayName = useMemo(() => {
     const raw = (user?.full_name || "").trim();
     if (!raw) return "Student";
-    return raw.split(/\s+/)[0];
+    const first = raw.split(/\s+/)[0];
+    return first.replace(/[^a-zA-Z'-]/g, "") || raw;
   }, [user?.full_name]);
 
   const greetingText = useMemo(
-    () =>
-      `Hi, ${studentDisplayName}! 👋 I'm Lottie Buddy! Your CBSE Class 12 study companion. What would you like to learn today?`,
+    () => `Hi, ${studentDisplayName}! I'm Lottie Buddy. How can I help you today?`,
     [studentDisplayName]
   );
 
@@ -166,13 +164,6 @@ export const LottieBuddy: React.FC = () => {
       active = false;
     };
   }, []);
-
-  // Sync Lottie playback speed to actual chatbot state
-  useEffect(() => {
-    const speed = reducedMotion ? 0.3 : STATE_SPEED[botState] ?? 1;
-    btnLottieRef.current?.setSpeed(reducedMotion ? 0.3 : 0.9);
-    panelLottieRef.current?.setSpeed(speed);
-  }, [botState, reducedMotion, open]);
 
   // Load conversation list when panel opens
   useEffect(() => {
@@ -285,25 +276,29 @@ export const LottieBuddy: React.FC = () => {
 
   return (
     <>
-      {/* Floating Chatbot Toggle Button */}
-      <button
+      {/* Floating Chatbot Launcher Button (Cute Robot Lottie — never a plain blue square!) */}
+      <motion.button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? "Close Lottie Buddy chatbot" : "Open Lottie Buddy chatbot"}
         data-testid="lottie-buddy-fab"
-        className={`fixed bottom-5 right-5 z-40 w-16 h-16 rounded-full bg-gradient-to-br from-navy-900 to-navy-950 border border-electric-400/50 shadow-glow ring-2 ${STATE_RING[botState]} hover:scale-105 active:scale-95 transition-all flex items-center justify-center overflow-hidden p-1`}
+        animate={reducedMotion ? undefined : { y: [0, -5, 0] }}
+        transition={reducedMotion ? undefined : { repeat: Infinity, duration: 3.2, ease: "easeInOut" }}
+        className={`fixed bottom-5 right-5 z-40 w-[68px] h-[68px] rounded-full bg-navy-950/90 backdrop-blur-md border border-electric-400/50 shadow-glow ring-2 ${STATE_RING[botState]} hover:scale-105 active:scale-95 transition-transform flex items-center justify-center overflow-visible`}
       >
-        <Lottie
-          lottieRef={btnLottieRef}
-          src={lottieData}
-          loop={!reducedMotion}
-          autoplay={!reducedMotion}
-          className="w-full h-full pointer-events-none"
-        />
+        <div className="w-[56px] h-[56px] flex items-center justify-center pointer-events-none">
+          <Lottie
+            src={lottieData}
+            loop={!reducedMotion}
+            autoplay={!reducedMotion}
+            speed={reducedMotion ? 0.3 : 1}
+            style={{ width: 56, height: 56 }}
+          />
+        </div>
         {!open && (
-          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-navy-950" />
+          <span className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-navy-950" />
         )}
-      </button>
+      </motion.button>
 
       {/* Opened Chat Panel */}
       <AnimatePresence>
@@ -320,14 +315,14 @@ export const LottieBuddy: React.FC = () => {
             <header className="px-4 py-3 border-b border-white/10 bg-gradient-to-r from-electric-600/20 via-navy-900/90 to-neon-purple/20 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`w-11 h-11 rounded-2xl bg-navy-900/90 border border-electric-400/40 ring-2 ${STATE_RING[botState]} overflow-hidden shrink-0`}
+                  className={`w-12 h-12 rounded-2xl bg-navy-950/90 border border-electric-400/40 ring-2 ${STATE_RING[botState]} flex items-center justify-center overflow-hidden shrink-0`}
                 >
                   <Lottie
-                    lottieRef={panelLottieRef}
                     src={lottieData}
                     loop={!reducedMotion}
                     autoplay={!reducedMotion}
-                    className="w-full h-full"
+                    speed={reducedMotion ? 0.3 : STATE_SPEED[botState] ?? 1}
+                    style={{ width: 44, height: 44 }}
                   />
                 </div>
                 <div className="min-w-0">
@@ -335,7 +330,7 @@ export const LottieBuddy: React.FC = () => {
                     I&apos;m Lottie Buddy!
                   </h2>
                   <p className="text-[11px] text-cyan-300/90 truncate">
-                    Your CBSE Class 12 Study Companion.
+                    Your AI Study Companion
                   </p>
                 </div>
               </div>
@@ -556,7 +551,7 @@ export const LottieBuddy: React.FC = () => {
               </div>
             )}
 
-            {/* Input Form (NO name field anywhere!) */}
+            {/* Input Form with Elastic SlingButton (NO name field anywhere!) */}
             <form
               onSubmit={handleSend}
               className="p-3 border-t border-white/10 bg-navy-900/80 flex items-center gap-2 shrink-0"
@@ -567,16 +562,15 @@ export const LottieBuddy: React.FC = () => {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={`Ask any ${subject || "Class 12"} doubt...`}
                 disabled={sending}
-                className="flex-1 rounded-xl bg-navy-950 border border-white/15 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-electric-400 focus:ring-2 focus:ring-electric-500/20 disabled:opacity-60"
+                className="flex-1 rounded-xl bg-navy-950 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-electric-400 focus:ring-2 focus:ring-electric-500/20 disabled:opacity-60"
               />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send message"
-                className="p-2.5 rounded-xl bg-gradient-to-r from-electric-600 to-neon-purple text-white shadow-glow hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed transition shrink-0"
-              >
-                {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              </button>
+              <SlingButton
+                onFire={() => handleSend()}
+                disabled={!input.trim()}
+                loading={sending}
+                ariaLabel="Send message to Lottie Buddy"
+                reducedMotion={reducedMotion}
+              />
             </form>
           </motion.section>
         )}

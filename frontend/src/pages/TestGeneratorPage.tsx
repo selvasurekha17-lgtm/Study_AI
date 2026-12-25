@@ -128,24 +128,38 @@ export const TestGeneratorPage: React.FC = () => {
     <AppShell title="Intelligent Test Generator">
       <div className="max-w-4xl mx-auto space-y-6">
         <div
-          className="glass-card p-5 border border-electric-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="glass-card p-5 border border-electric-400/25 flex flex-col gap-3"
           data-testid="syllabus-split-flap"
         >
-          <div>
-            <p className="text-[11px] uppercase tracking-widest text-electric-400 font-semibold mb-2">
-              CBSE Class 12 Test Setup
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] uppercase tracking-widest text-electric-400 font-semibold mb-2">
+                Test Setup Heading
+              </p>
+              <SplitFlapText
+                text="CBSE CLASS 12 TEST SETUP"
+                size="md"
+                accent="blue"
+                triggerKey="test-setup-heading"
+                reducedMotion={Boolean(user?.profile?.reduced_motion)}
+              />
+            </div>
+            <span className="text-xs px-3 py-1 rounded-full bg-white/5 border border-white/10 text-slate-300 self-start">
+              {chapters.length > 0 ? `${chapters.length} chapters loaded` : "Loading syllabus..."}
+            </span>
+          </div>
+          <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-3">
+            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+              Syllabus Status:
+            </span>
             <SplitFlapText
               text={statusLabel}
-              size="md"
+              size="sm"
               accent={statusLabel === "READY TO BEGIN" ? "emerald" : statusLabel === "CHAPTER SELECTED" ? "purple" : "blue"}
-              triggerKey={statusLabel}
+              triggerKey={`syl-${statusLabel}`}
               reducedMotion={Boolean(user?.profile?.reduced_motion)}
             />
           </div>
-          <span className="text-xs text-slate-400">
-            {chapters.length > 0 ? `${chapters.length} chapters loaded` : "Loading syllabus..."}
-          </span>
         </div>
 
         <div className="glass-card p-6 border-l-4 border-l-electric-500 flex items-start gap-3">

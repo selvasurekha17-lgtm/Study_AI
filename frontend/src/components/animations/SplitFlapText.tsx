@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import "./SplitFlapText.css";
 
 export interface SplitFlapTextProps {
@@ -12,7 +12,8 @@ export interface SplitFlapTextProps {
   reducedMotion?: boolean;
 }
 
-const FLAP_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!%./-+:";
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIGITS = "0123456789";
 
 const ACCENT_BORDER: Record<string, string> = {
   blue: "rgba(56, 189, 248, 0.45)",
@@ -21,11 +22,22 @@ const ACCENT_BORDER: Record<string, string> = {
   amber: "rgba(251, 191, 36, 0.5)",
 };
 
+function randomMatchingChar(targetCh: string): string {
+  if (/[A-Z]/.test(targetCh)) {
+    return LETTERS[Math.floor(Math.random() * LETTERS.length)];
+  }
+  if (/[0-9]/.test(targetCh)) {
+    return DIGITS[Math.floor(Math.random() * DIGITS.length)];
+  }
+  // Keep punctuation, commas, slashes, percent signs, and exclamation marks crisp
+  return targetCh;
+}
+
 export const SplitFlapText: React.FC<SplitFlapTextProps> = ({
   text,
   size = "md",
-  flipSpeed = 42,
-  flipsPerChar = 5,
+  flipSpeed = 38,
+  flipsPerChar = 4,
   triggerKey,
   accent = "blue",
   className = "",
@@ -40,14 +52,13 @@ export const SplitFlapText: React.FC<SplitFlapTextProps> = ({
 
   const [chars, setChars] = useState<string[]>(() => target.split(""));
   const [flipping, setFlipping] = useState<Set<number>>(() => new Set());
-  const lastSignatureRef = useRef<string>("");
 
   useEffect(() => {
-    const signature = `${target}::${triggerKey ?? ""}`;
-    if (lastSignatureRef.current === signature) {
+    if (!target) {
+      setChars([]);
+      setFlipping(new Set());
       return;
     }
-    lastSignatureRef.current = signature;
 
     if (disableAnim) {
       setChars(target.split(""));
@@ -55,45 +66,60 @@ export const SplitFlapText: React.FC<SplitFlapTextProps> = ({
       return;
     }
 
-    const total = target.length;
-    const steps = target.split("").map((ch, idx) => {
-      if (ch === " ") return 0;
-      return flipsPerChar + Math.min(idx, 10);
+    // StrictMode-safe: always runs cleanly from start on mount/remount and ALWAYS settles on `target`
+    let cancelled = false;
+    const targetArr = target.split("");
+    const totalSteps = targetArr.map((ch, idx) => {
+      if (ch === " " || !/[A-Z0-9]/.test(ch)) return 0;
+      return Math.max(2, flipsPerChar) + Math.min(idx, 6);
     });
-    const currentSteps = new Array(total).fill(0);
+    const progress = new Array(targetArr.length).fill(0);
 
-    setChars(
-      target.split("").map((ch) => (ch === " " ? " " : FLAP_CHARS[Math.floor(Math.random() * FLAP_CHARS.length)]))
-    );
+    // Initialize with type-matched characters (never show stray symbols over letters)
+    setChars(targetArr.map((ch) => (ch === " " ? " " : randomMatchingChar(ch))));
+
+    const maxTicks = Math.max(0, ...totalSteps) + 2;
+    let tick = 0;
 
     const timer = window.setInterval(() => {
+      if (cancelled) {
+        window.clearInterval(timer);
+        return;
+      }
+      tick += 1;
       let anyPending = false;
       const nextFlipping = new Set<number>();
 
-      setChars((prev) =>
-        target.split("").map((targetCh, i) => {
-          if (targetCh === " ") return " ";
-          if (currentSteps[i] < steps[i]) {
-            anyPending = true;
-            currentSteps[i] += 1;
-            nextFlipping.add(i);
-            if (currentSteps[i] >= steps[i]) {
-              return targetCh;
-            }
-            return FLAP_CHARS[(prev[i]?.charCodeAt(0) + i * 3 + currentSteps[i] * 7) % FLAP_CHARS.length];
+      const nextChars = targetArr.map((targetCh, i) => {
+        if (targetCh === " " || totalSteps[i] === 0) return targetCh;
+        if (progress[i] < totalSteps[i] && tick < maxTicks) {
+          anyPending = true;
+          progress[i] += 1;
+          if (progress[i] >= totalSteps[i]) {
+            return targetCh;
           }
-          return targetCh;
-        })
-      );
+          nextFlipping.add(i);
+          return randomMatchingChar(targetCh);
+        }
+        return targetCh;
+      });
+
+      setChars(nextChars);
       setFlipping(nextFlipping);
 
-      if (!anyPending) {
+      if (!anyPending || tick >= maxTicks) {
         window.clearInterval(timer);
-        setFlipping(new Set());
+        if (!cancelled) {
+          setChars(targetArr);
+          setFlipping(new Set());
+        }
       }
     }, Math.max(20, flipSpeed));
 
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [target, triggerKey, flipSpeed, flipsPerChar, disableAnim]);
 
   return (
@@ -101,6 +127,7 @@ export const SplitFlapText: React.FC<SplitFlapTextProps> = ({
       className={`split-flap-container ${className}`}
       role="text"
       aria-label={target}
+      data-final-text={target}
     >
       {chars.map((ch, idx) => {
         if (ch === " ") {

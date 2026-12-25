@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
@@ -7,13 +7,13 @@ import {
   CheckCircle2,
   Flame,
   Play,
-  RotateCcw,
   Sparkles,
-  Trophy,
   XCircle,
   Zap,
 } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
+import { GameCompletionModal } from "../components/ui/GameCompletionModal";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../api/endpoints";
 import { useToast } from "../context/ToastContext";
 
@@ -31,6 +31,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export const BrainBreakPage: React.FC = () => {
   const toast = useToast();
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [hub, setHub] = useState<any>(null);
   const [difficulty, setDifficulty] = useState<number>(0);
   const [targetCount, setTargetCount] = useState<number>(10);
@@ -122,40 +124,20 @@ export const BrainBreakPage: React.FC = () => {
           </span>
         </div>
 
-        {/* COMPLETED SCREEN */}
+        {/* COMPLETED CELEBRATION POPUP */}
         {completed && (
-          <div className="glass-panel rounded-3xl p-8 text-center space-y-5 border border-fuchsia-400/30">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-fuchsia-500 to-cyan-500 flex items-center justify-center shadow-glow-purple">
-              <Trophy className="w-8 h-8 text-white" />
-            </div>
-            <h2 className="font-display text-3xl font-bold text-white">Brain Refreshed!</h2>
-            <p className="text-sm text-slate-300">
-              You solved <span className="font-bold text-white">{completed.correct_answers}</span> of{" "}
-              <span className="font-bold text-white">{completed.questions_answered}</span> fun challenges.
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-2xl bg-white/5 p-4">
-                <p className="text-xs text-slate-400">Score</p>
-                <p className="font-display text-2xl font-bold text-fuchsia-300">{completed.score}</p>
-              </div>
-              <div className="rounded-2xl bg-white/5 p-4">
-                <p className="text-xs text-slate-400">Best Streak</p>
-                <p className="font-display text-2xl font-bold text-orange-400">{completed.max_streak}×</p>
-              </div>
-              <div className="rounded-2xl bg-white/5 p-4">
-                <p className="text-xs text-slate-400">XP Earned</p>
-                <p className="font-display text-2xl font-bold text-amber-300">+{completed.xp_earned}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <button onClick={handleStart} className="btn-primary">
-                <RotateCcw className="w-4 h-4" /> Play Again
-              </button>
-              <Link to="/games" className="btn-secondary">
-                Return to Games Hub
-              </Link>
-            </div>
-          </div>
+          <GameCompletionModal
+            gameName="Brain Break – Fun Zone"
+            score={completed.score ?? 0}
+            xpEarned={completed.xp_earned ?? 0}
+            questionsAnswered={completed.questions_answered ?? 0}
+            correctAnswers={completed.correct_answers ?? 0}
+            timeTakenSeconds={completed.time_taken_seconds ?? 0}
+            cooldownActive={false}
+            onPlayAgain={handleStart}
+            onBackToGames={() => navigate("/games")}
+            reducedMotion={Boolean(user?.profile?.reduced_motion)}
+          />
         )}
 
         {/* ACTIVE GAMEPLAY */}

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle2, Clock, Flame, Lock, Trophy, XCircle, Zap } from "lucide-react";
+import { CheckCircle2, Clock, Flame, XCircle, Zap } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
-import { Trophy3D } from "../components/three/Trophy3D";
+import { GameCompletionModal } from "../components/ui/GameCompletionModal";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../api/endpoints";
 import { useToast } from "../context/ToastContext";
 import { formatDuration } from "../utils/cn";
@@ -13,6 +14,7 @@ export const GamePlayPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
 
   const [session, setSession] = useState<any>(location.state?.session || null);
   const [remaining, setRemaining] = useState<number>(session?.remaining_seconds ?? 300);
@@ -104,31 +106,19 @@ export const GamePlayPage: React.FC = () => {
   if (finished) {
     return (
       <AppShell title={finished.game_name}>
-        <div className="max-w-xl mx-auto glass-panel rounded-3xl p-8 text-center space-y-5 border border-electric-400/25">
-          <Trophy3D variant={finished.score >= 60 ? "gold" : "purple"} height={180} />
-          <h2 className="font-display text-3xl font-bold text-white">Sprint Complete!</h2>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-white/5 p-4">
-              <p className="text-xs text-slate-400">Final Score</p>
-              <p className="font-display text-3xl font-bold text-electric-400">{finished.score}</p>
-            </div>
-            <div className="rounded-2xl bg-white/5 p-4">
-              <p className="text-xs text-slate-400">XP Earned</p>
-              <p className="font-display text-3xl font-bold text-amber-300">+{finished.xp_earned}</p>
-            </div>
-          </div>
-          {finished.newly_unlocked_achievements?.length > 0 && (
-            <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/30 p-3 text-xs text-emerald-300 flex items-center justify-center gap-2">
-              <Trophy className="w-4 h-4" />
-              Unlocked: {finished.newly_unlocked_achievements.join(", ")}
-            </div>
-          )}
-          <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 text-xs text-amber-200 flex items-center justify-center gap-2">
-            <Lock className="w-4 h-4" />
-            1-hour server-enforced cooldown is now active for {finished.game_name}.
-          </div>
-          <Link to="/games" className="btn-primary inline-flex">Back to Formula Games</Link>
-        </div>
+        <GameCompletionModal
+          gameName={finished.game_name}
+          score={finished.score ?? 0}
+          xpEarned={finished.xp_earned ?? 0}
+          questionsAnswered={finished.questions_answered ?? session?.questions_answered ?? 0}
+          correctAnswers={finished.correct_answers ?? session?.correct_answers ?? 0}
+          timeTakenSeconds={finished.time_taken_seconds ?? Math.max(0, 300 - remaining)}
+          achievements={finished.newly_unlocked_achievements || []}
+          cooldownActive={true}
+          cooldownLabel={`1-hour server-enforced cooldown is now active for ${finished.game_name}.`}
+          onBackToGames={() => navigate("/games")}
+          reducedMotion={Boolean(user?.profile?.reduced_motion)}
+        />
       </AppShell>
     );
   }

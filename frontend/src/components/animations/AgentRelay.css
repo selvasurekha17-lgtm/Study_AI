@@ -1,0 +1,70 @@
+.agent-relay-shell {
+  position: relative;
+  border-radius: 1.5rem;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.1), rgba(10, 14, 38, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.agent-relay-node {
+  position: relative;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.agent-relay-node:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.agent-relay-hub-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  border: 2px dashed rgba(96, 165, 250, 0.45);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.agent-relay-arrival-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 1.15rem;
+  border: 2px solid currentColor;
+  pointer-events: none;
+  animation: relay-arrival 0.8s ease-out forwards;
+}
+
+@keyframes relay-arrival {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+.agent-relay-pulse-dot {
+  animation: relay-pulse-glow 0.55s ease-out forwards;
+}
+
+@keyframes relay-pulse-glow {
+  0% {
+    filter: drop-shadow(0 0 4px currentColor);
+  }
+  50% {
+    filter: drop-shadow(0 0 12px currentColor);
+  }
+  100% {
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-relay-hub-ring,
+  .agent-relay-arrival-ring,
+  .agent-relay-pulse-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

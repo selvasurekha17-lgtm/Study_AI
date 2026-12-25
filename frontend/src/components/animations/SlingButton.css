@@ -1,0 +1,79 @@
+.sling-btn-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+}
+
+.sling-btn-band {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.sling-btn-core {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 2.6rem;
+  height: 2.4rem;
+  padding: 0 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  cursor: grab;
+  transition: filter 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sling-btn-core:hover:not(:disabled) {
+  filter: brightness(1.12);
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.55);
+}
+
+.sling-btn-core:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.sling-btn-core:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+}
+
+.sling-btn-core--armed {
+  border-color: rgba(52, 211, 153, 0.9);
+  box-shadow: 0 0 26px rgba(16, 185, 129, 0.65);
+}
+
+.sling-btn-hint {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  right: 0;
+  white-space: nowrap;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.4rem;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sling-btn-core {
+    transform: none !important;
+  }
+}

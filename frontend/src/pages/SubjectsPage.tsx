@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { SubjectCard3D } from "../components/three/SubjectCard3D";
+import { AgentRelay } from "../components/animations/AgentRelay";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../api/endpoints";
 import type { Subject } from "../types";
 
@@ -25,13 +27,20 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
 
 export const SubjectsPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string>("physics");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api
       .getSubjects()
-      .then(setSubjects)
+      .then((list) => {
+        setSubjects(list);
+        if (list.length > 0 && !list.some((s) => s.slug === selectedSlug)) {
+          setSelectedSlug(list[0].slug);
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -50,6 +59,13 @@ export const SubjectsPage: React.FC = () => {
           </span>
         </div>
 
+        {/* Interactive AgentRelay Subject Signal Hub */}
+        <AgentRelay
+          selectedId={selectedSlug}
+          onSelect={(agentId) => setSelectedSlug(agentId)}
+          reducedMotion={Boolean(user?.profile?.reduced_motion)}
+        />
+
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -61,12 +77,20 @@ export const SubjectsPage: React.FC = () => {
             {subjects.map((s) => {
               const Icon = ICON_MAP[s.icon_name] || BookOpen;
               const pct = s.completion_percentage || 0;
+              const isSelected = s.slug === selectedSlug;
               return (
-                <SubjectCard3D
+                <div
                   key={s.id}
-                  accentColor={s.accent_color}
-                  className="flex flex-col justify-between h-full"
+                  onClick={() => setSelectedSlug(s.slug)}
+                  className={`rounded-2xl transition-all duration-300 cursor-pointer ${
+                    isSelected ? "ring-2 ring-offset-2 ring-offset-navy-950 scale-[1.01]" : "opacity-95 hover:opacity-100"
+                  }`}
+                  style={isSelected ? { boxShadow: `0 0 28px ${s.accent_color}44`, borderColor: s.accent_color } : undefined}
                 >
+                  <SubjectCard3D
+                    accentColor={s.accent_color}
+                    className="flex flex-col justify-between h-full"
+                  >
                   <div>
                     <div className="flex items-start justify-between mb-4">
                       <div
@@ -122,13 +146,18 @@ export const SubjectsPage: React.FC = () => {
                   </div>
 
                   <button
-                    onClick={() => navigate(`/practice-tests?subjectId=${s.id}`)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedSlug(s.slug);
+                      navigate(`/practice-tests?subjectId=${s.id}`);
+                    }}
                     className="btn-primary w-full py-2.5 text-sm"
                   >
                     <Play className="w-4 h-4" />
                     Start Test
                   </button>
-                </SubjectCard3D>
+                  </SubjectCard3D>
+                </div>
               );
             })}
           </div>

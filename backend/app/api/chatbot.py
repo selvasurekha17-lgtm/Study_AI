@@ -64,13 +64,10 @@ def chatbot_meta(
     first = _first_name(current_user)
     return {
         "title": "I'm Lottie Buddy!",
-        "subtitle": "Your CBSE Class 12 Study Companion.",
+        "subtitle": "Your AI Study Companion",
         "student_name": current_user.full_name,
         "student_first_name": first,
-        "greeting": (
-            f"Hi, {first}! 👋 I'm Lottie Buddy! Your CBSE Class 12 study companion. "
-            "What would you like to learn today?"
-        ),
+        "greeting": f"Hi, {first}! I'm Lottie Buddy. How can I help you today?",
         "subjects": list(SUPPORTED_SUBJECTS),
         "gemini_configured": bool((settings.GEMINI_API_KEY or "").strip()),
         "model": settings.GEMINI_MODEL,
