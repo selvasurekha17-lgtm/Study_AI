@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import require_student
 from app.database import get_db
 from app.models.curriculum import Subject
 from app.models.game import Achievement, GameSession, StudentAchievement
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/games", tags=["Formula Challenge Games"])
 
 
 @router.get("/hub")
-def games_hub(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def games_hub(db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     subjects = (
         db.query(Subject)
         .filter(Subject.class_level == 12, Subject.is_active.is_(True))
@@ -86,7 +86,7 @@ def games_hub(db: Session = Depends(get_db), current_user: User = Depends(get_cu
 def start_game(
     payload: StartGameRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return start_game_session(db, current_user.id, payload.subject_id, payload.difficulty)
 
@@ -96,7 +96,7 @@ def answer_game(
     session_id: int,
     payload: GameAnswerRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return submit_game_answer(db, current_user.id, session_id, payload.item_id, payload.answer)
 
@@ -105,7 +105,7 @@ def answer_game(
 def finish_game(
     session_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return finish_game_session(db, current_user.id, session_id)
 
@@ -114,7 +114,7 @@ def finish_game(
 @router.get("/brain-break/hub")
 def brain_break_hub(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return get_brain_break_status(db, current_user.id)
 
@@ -123,7 +123,7 @@ def brain_break_hub(
 def brain_break_start(
     payload: StartBrainBreakRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return start_brain_break_session(
         db,
@@ -139,6 +139,6 @@ def brain_break_answer(
     session_id: int,
     payload: GameAnswerRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     return answer_brain_break(db, current_user.id, session_id, payload.item_id, payload.answer)

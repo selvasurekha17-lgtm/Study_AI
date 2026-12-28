@@ -1,12 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "../api/endpoints";
-import { getStoredToken, setStoredToken } from "../api/client";
+import { getStoredToken, setStoredToken, tryRefreshAccessToken } from "../api/client";
 import type { User } from "../types";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<User>;
   register: (payload: {
     full_name: string;
     email: string;
@@ -25,7 +25,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    const token = getStoredToken();
+    let token = getStoredToken();
+    if (!token) {
+      // Attempt to restore session silently from HttpOnly refresh cookie (Remember Me)
+      token = await tryRefreshAccessToken();
+    }
     if (!token) {
       setUser(null);
       setLoading(false);
@@ -46,9 +50,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.login(email, password);
-    setStoredToken(res.access_token);
+  const login = async (email: string, password: string, rememberMe = false) => {
+    const res = await api.login(email, password, rememberMe);
+    setStoredToken(res.access_token, rememberMe);
     const me = await api.me();
     setUser(me);
     return me;
@@ -62,7 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     is_minor_consent_acknowledged?: boolean;
   }) => {
     const res = await api.register(payload);
-    setStoredToken(res.access_token);
+    setStoredToken(res.access_token, false);
     const me = await api.me();
     setUser(me);
     return me;

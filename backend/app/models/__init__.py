@@ -2,6 +2,7 @@
 
 from app.models.analytics import QuestionHistory, StudentPerformance, StudyRecommendation
 from app.models.chatbot import ChatConversation, ChatMessage
+from app.models.contributions import Notification, QuestionPaperSubmission
 from app.models.curriculum import Chapter, Subject, Topic
 from app.models.evaluation import Evaluation, EvaluationPoint
 from app.models.exam import AnswerImage, StudentAnswer, Test, TestQuestion
@@ -27,13 +28,21 @@ from app.models.question import (
     QuestionOption,
     QuestionPaper,
 )
-from app.models.user import AuditLog, PasswordResetToken, StudentProfile, User, UserRole
+from app.models.user import (
+    AuditLog,
+    PasswordResetToken,
+    RefreshTokenSession,
+    StudentProfile,
+    User,
+    UserRole,
+)
 
 __all__ = [
     "User",
     "UserRole",
     "StudentProfile",
     "PasswordResetToken",
+    "RefreshTokenSession",
     "AuditLog",
     "Subject",
     "Chapter",
@@ -63,6 +72,8 @@ __all__ = [
     "StudentBrainBreakSeen",
     "ChatConversation",
     "ChatMessage",
+    "QuestionPaperSubmission",
+    "Notification",
     "StudentLoginSession",
     "StudentReview",
     "LottieBuddyVersion",

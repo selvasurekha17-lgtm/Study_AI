@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
   Bot,
   CheckCircle2,
   Database,
+  ExternalLink,
+  FileCheck2,
   FileUp,
-  LogOut,
   MessageSquare,
   Plus,
   RefreshCw,
+  ScrollText,
+  Search,
   Server,
-  Shield,
   Sparkles,
   Star,
   Users,
@@ -27,9 +28,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AppShell } from "../components/layout/AppShell";
+import { AdminShell } from "../components/layout/AdminShell";
 import { api } from "../api/endpoints";
-import { useAuth } from "../context/AuthContext";
+import { fetchAuthorizedBlobUrl } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import type { ChapterItem, Subject } from "../types";
 
@@ -44,15 +45,15 @@ type AdminTab =
   | "lottie"
   | "chatbot"
   | "system"
+  | "audit"
   | "pdf"
+  | "approvals"
   | "questions"
   | "flagged"
   | "curriculum";
 
 export const AdminDashboardPage: React.FC = () => {
   const toast = useToast();
-  const { logout } = useAuth();
-  const navigate = useNavigate();
 
   const [tab, setTab] = useState<AdminTab>("overview");
   const [loading, setLoading] = useState(true);
@@ -61,6 +62,15 @@ export const AdminDashboardPage: React.FC = () => {
   // Core data
   const [overview, setOverview] = useState<any>(null);
   const [students, setStudents] = useState<any[]>([]);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [approvalsData, setApprovalsData] = useState<{ pending_count: number; submissions: any[] }>({
+    pending_count: 0,
+    submissions: [],
+  });
+  const [approvalFilter, setApprovalFilter] = useState("pending_review");
+  const [inspectSub, setInspectSub] = useState<any>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [papers, setPapers] = useState<any[]>([]);
   const [questions, setQuestions] = useState<any[]>([]);
   const [flagged, setFlagged] = useState<any[]>([]);
@@ -121,6 +131,8 @@ export const AdminDashboardPage: React.FC = () => {
         cb,
         sys,
         appv,
+        logs,
+        appr,
       ] = await Promise.all([
         api.adminOverview(),
         api.adminStudents(),
@@ -137,6 +149,8 @@ export const AdminDashboardPage: React.FC = () => {
         api.adminChatbotAnalytics(),
         api.adminSystemMonitoring(),
         api.adminAppVersions(),
+        api.adminAuditLogs(100),
+        api.adminPendingPaperSubmissions(approvalFilter),
       ]);
       setOverview(ov);
       setStudents(stu);
@@ -153,6 +167,8 @@ export const AdminDashboardPage: React.FC = () => {
       setChatbotStats(cb);
       setSysMon(sys);
       setAppVerData(appv);
+      setAuditLogs(logs);
+      setApprovalsData(appr);
       if (subjs.length > 0 && !pdfSubjectId) {
         setPdfSubjectId(subjs[0].id);
         setChapSubjId(subjs[0].id);
@@ -352,52 +368,123 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate("/");
+  const handleToggleStudentStatus = async (studentId: number, currentActive: boolean) => {
+    const actionLabel = currentActive ? "deactivate" : "activate";
+    if (!window.confirm(`Are you sure you want to ${actionLabel} this student account?`)) return;
+    try {
+      await api.adminSetStudentStatus(studentId, !currentActive);
+      toast.push(`Student account ${!currentActive ? "activated" : "deactivated"}.`, "success");
+      const [stu, ov, logs] = await Promise.all([
+        api.adminStudents(studentSearch),
+        api.adminOverview(),
+        api.adminAuditLogs(100),
+      ]);
+      setStudents(stu);
+      setOverview(ov);
+      setAuditLogs(logs);
+    } catch (err: any) {
+      toast.push(err.message || "Could not update student account status.", "error");
+    }
   };
 
-  const tabs: { id: AdminTab; label: string }[] = [
-    { id: "overview", label: "Overview" },
-    { id: "students", label: `Students (${students.length})` },
-    { id: "activity", label: "Student Activity" },
-    { id: "performance", label: "Performance Analytics" },
-    { id: "games", label: "Game Analytics" },
-    { id: "reviews", label: `Reviews (${reviewsData?.total_reviews ?? 0})` },
-    { id: "syllabus", label: "Syllabus Updates" },
-    { id: "lottie", label: "Lottie Buddy1 Updates" },
-    { id: "chatbot", label: "Chatbot Analytics" },
-    { id: "system", label: "System Monitoring" },
-    { id: "pdf", label: "PDF Ingestion" },
-    { id: "questions", label: `Question Bank (${questions.length})` },
-    { id: "flagged", label: `Flagged Evals (${flagged.length})` },
-    { id: "curriculum", label: "Curriculum" },
-  ];
+  const loadApprovals = async (filterVal = approvalFilter) => {
+    try {
+      const data = await api.adminPendingPaperSubmissions(filterVal);
+      setApprovalsData(data);
+    } catch (err: any) {
+      toast.push(err.message || "Could not load student contributions.", "error");
+    }
+  };
+
+  useEffect(() => {
+    loadApprovals(approvalFilter);
+  }, [approvalFilter]);
+
+  const handleInspectSubmission = async (id: number) => {
+    try {
+      const detail = await api.adminGetPaperSubmission(id);
+      setInspectSub(detail);
+      setRejectReason("");
+    } catch (err: any) {
+      toast.push(err.message || "Could not load submission details.", "error");
+    }
+  };
+
+  const handlePreviewSubmissionPdf = async (apiPath: string) => {
+    try {
+      const url = await fetchAuthorizedBlobUrl(apiPath);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      toast.push(err.message || "Could not open PDF preview.", "error");
+    }
+  };
+
+  const handleApproveSubmission = async (id: number) => {
+    if (!window.confirm("Approve and publish this question paper to all students?")) return;
+    try {
+      const res = await api.adminApprovePaperSubmission(id);
+      toast.push(`Approved & published to repository (Paper #${res.approved_paper_id}).`, "success");
+      setInspectSub(null);
+      await loadAll();
+    } catch (err: any) {
+      toast.push(err.message || "Approval failed.", "error");
+    }
+  };
+
+  const handleRejectSubmission = async (id: number) => {
+    const clean = rejectReason.trim();
+    if (clean.length < 3) {
+      toast.push("Please enter a clear rejection reason (at least 3 characters).", "error");
+      return;
+    }
+    try {
+      await api.adminRejectPaperSubmission(id, clean);
+      toast.push("Submission rejected and student notified.", "success");
+      setInspectSub(null);
+      setRejectReason("");
+      await loadAll();
+    } catch (err: any) {
+      toast.push(err.message || "Rejection failed.", "error");
+    }
+  };
+
+  const tabTitles: Record<AdminTab, string> = {
+    overview: "Admin Overview",
+    students: "Student Management",
+    activity: "Student Activity",
+    performance: "Platform Academic Analytics",
+    games: "Game Analytics",
+    reviews: "Feedback Management",
+    syllabus: "CBSE Syllabus Management",
+    curriculum: "CBSE Chapter Management",
+    lottie: "Lottie Buddy Assets & Versions",
+    chatbot: "Chatbot Analytics",
+    system: "System Monitoring & Versions",
+    audit: "Audit Logs",
+    pdf: "Test & Question Paper Management",
+    approvals: "Student Contributions / Approvals",
+    questions: "Question Bank Management",
+    flagged: "Flagged Evaluations",
+  };
 
   return (
-    <AppShell title="Administrator Console">
+    <AdminShell
+      activeTab={tab}
+      onSelectTab={(id) => setTab(id as AdminTab)}
+      title={tabTitles[tab] || "Administrator Dashboard"}
+    >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-2xl px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 shrink-0" />
-            Protected admin workspace — real database records, role-based access control, no passwords exposed.
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadAll}
-              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white inline-flex items-center gap-1"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3 py-1 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 inline-flex items-center gap-1"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Logout
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-400">
+            Platform-wide real database metrics · Role-based administrator console · Zero student test-taking access.
+          </p>
+          <button
+            type="button"
+            onClick={loadAll}
+            className="btn-secondary text-xs py-1.5 px-3.5 inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh Data
+          </button>
         </div>
 
         {loadError && (
@@ -405,22 +492,6 @@ export const AdminDashboardPage: React.FC = () => {
             {loadError}
           </div>
         )}
-
-        <div className="flex flex-wrap gap-2">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
-                tab === t.id
-                  ? "bg-electric-500/25 border-electric-400 text-white shadow-glow"
-                  : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
 
         {loading && !overview && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -435,17 +506,18 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
-                { label: "Registered Students", val: overview.total_students },
+                { label: "Total Registered Students", val: overview.total_students },
+                { label: "Active Students", val: overview.active_students ?? overview.total_students },
+                { label: "Inactive Students", val: overview.inactive_students ?? 0 },
                 { label: "Tests Evaluated", val: overview.total_tests_evaluated },
                 { label: "Avg Platform Score", val: `${overview.average_platform_score}%` },
                 { label: "Approved Questions", val: overview.approved_questions },
                 { label: "Pending Review", val: overview.pending_review_questions },
+                { label: "Pending Contributions", val: overview.pending_contributions ?? approvalsData.pending_count ?? 0 },
                 { label: "Chat Messages", val: overview.total_chat_messages ?? 0 },
                 { label: "Failed Chat Requests", val: overview.failed_chat_requests ?? 0 },
                 { label: "Student Reviews", val: overview.total_reviews ?? 0 },
-                { label: "Subject Game Sessions", val: overview.total_game_sessions ?? 0 },
-                { label: "Brain Break Sessions", val: overview.total_brain_break_sessions ?? 0 },
-                { label: "Papers Uploaded", val: overview.question_papers_uploaded },
+                { label: "Game Sessions (Subj / BB)", val: `${overview.total_game_sessions ?? 0} / ${overview.total_brain_break_sessions ?? 0}` },
                 { label: "Flagged Evaluations", val: overview.flagged_evaluations },
               ].map((m) => (
                 <div key={m.label} className="glass-card p-5">
@@ -482,41 +554,87 @@ export const AdminDashboardPage: React.FC = () => {
         )}
 
         {/* 2. STUDENTS */}
-        {tab === "students" && (
-          <div className="glass-card p-6 overflow-x-auto">
-            <h3 className="font-display font-semibold text-white mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5 text-electric-400" /> Registered Students
-            </h3>
-            {students.length === 0 ? (
-              <p className="text-sm text-slate-400">No students registered yet.</p>
+        {tab === "students" && (() => {
+          const filteredStudents = students.filter((s) => {
+            const q = studentSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              (s.full_name || "").toLowerCase().includes(q) ||
+              (s.email || "").toLowerCase().includes(q)
+            );
+          });
+          return (
+          <div className="glass-card p-6 space-y-4 overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-display font-semibold text-white flex items-center gap-2">
+                <Users className="w-5 h-5 text-electric-400" /> Student Accounts ({filteredStudents.length})
+              </h3>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search by name or email..."
+                  className="input-futuristic pl-9 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+            {filteredStudents.length === 0 ? (
+              <p className="text-sm text-slate-400">No matching student accounts found.</p>
             ) : (
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-slate-400 border-b border-white/10">
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-400 border-b border-white/10">
                   <tr>
-                    <th className="py-2 pr-4">Name</th>
+                    <th className="py-2 pr-3">Name</th>
                     <th className="py-2 px-3">Email</th>
+                    <th className="py-2 px-3">Registered</th>
+                    <th className="py-2 px-3">Status</th>
                     <th className="py-2 px-3">Tests</th>
                     <th className="py-2 px-3">Avg Score</th>
-                    <th className="py-2 px-3">XP</th>
-                    <th className="py-2 pl-3">Streak</th>
+                    <th className="py-2 pl-3 text-right">Manage</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {students.map((s) => (
+                  {filteredStudents.map((s) => (
                     <tr key={s.id}>
-                      <td className="py-2.5 pr-4 font-medium text-white">{s.full_name}</td>
-                      <td className="py-2.5 px-3 text-slate-400 font-mono text-xs">{s.email}</td>
+                      <td className="py-2.5 pr-3 font-medium text-white">{s.full_name}</td>
+                      <td className="py-2.5 px-3 text-slate-400 font-mono">{s.email}</td>
+                      <td className="py-2.5 px-3 text-slate-400">{s.created_at?.slice(0, 10) || "—"}</td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-semibold ${
+                            s.is_active
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-orange-500/20 text-orange-300"
+                          }`}
+                        >
+                          {s.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
                       <td className="py-2.5 px-3 text-slate-200">{s.tests_attended}</td>
                       <td className="py-2.5 px-3 text-emerald-400 font-semibold">{s.average_score}%</td>
-                      <td className="py-2.5 px-3 text-amber-300">{s.total_xp}</td>
-                      <td className="py-2.5 pl-3 text-slate-300">{s.streak_days}d</td>
+                      <td className="py-2.5 pl-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStudentStatus(s.id, Boolean(s.is_active))}
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                            s.is_active
+                              ? "bg-orange-500/15 border-orange-400/35 text-orange-200 hover:bg-orange-500/25"
+                              : "bg-emerald-500/15 border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/25"
+                          }`}
+                        >
+                          {s.is_active ? "Deactivate" : "Activate"}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* 3. STUDENT ACTIVITY */}
         {tab === "activity" && activity && (
@@ -1223,6 +1341,182 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
+        {/* STUDENT CONTRIBUTIONS / QUESTION PAPER APPROVALS */}
+        {tab === "approvals" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display font-bold text-white text-lg flex items-center gap-2">
+                  <FileCheck2 className="w-5 h-5 text-electric-400" />
+                  Student Question Paper Approvals ({approvalsData.pending_count} pending)
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Review extracted text, subject validation confidence, and PDF preview before publishing to the central repository.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {["pending_review", "approved", "rejected", "all"].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setApprovalFilter(f)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      approvalFilter === f
+                        ? "bg-amber-500/25 border-amber-400 text-amber-100"
+                        : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {f === "pending_review" ? "Pending" : f.charAt(0).toUpperCase() + f.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {approvalsData.submissions.length === 0 ? (
+              <div className="glass-card p-8 text-center text-sm text-slate-400">
+                No student question paper submissions match this filter.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {approvalsData.submissions.map((s: any) => (
+                  <div key={s.id} className="glass-card p-5 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-mono text-electric-400 font-semibold">#{s.id}</span>
+                          <span className="font-semibold text-white">{s.subject_name}</span>
+                          <span className="text-slate-400">· {s.academic_year}</span>
+                          <span className="text-slate-400">· {s.exam_type}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              s.submission_status === "approved"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : s.submission_status === "rejected"
+                                ? "bg-orange-500/20 text-orange-300"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {s.submission_status.replace(/_/g, " ")}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-white">{s.title}</p>
+                        <p className="text-xs text-slate-400">
+                          Student: <strong className="text-slate-200">{s.student_name}</strong> ({s.student_email}) · Uploaded:{" "}
+                          {s.created_at?.slice(0, 16).replace("T", " ")}
+                        </p>
+                        <p className="text-[11px] text-cyan-300">
+                          Validation: {s.validation_status.replace(/_/g, " ")} · Detected:{" "}
+                          {s.detected_subject || "Unclear"} ({Math.round((s.validation_confidence || 0) * 100)}%)
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewSubmissionPdf(s.preview_url)}
+                          className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleInspectSubmission(s.id)}
+                          className="btn-primary text-xs py-1.5 px-3"
+                        >
+                          Inspect &amp; Review
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {inspectSub && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+              >
+                <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-3xl bg-navy-950 border border-amber-400/35 p-6 space-y-4 overflow-y-auto">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="font-display text-xl font-bold text-white">{inspectSub.title}</h4>
+                      <p className="text-xs text-slate-400">
+                        #{inspectSub.id} · {inspectSub.student_name} ({inspectSub.student_email}) ·{" "}
+                        {inspectSub.subject_name} · {inspectSub.academic_year}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInspectSub(null)}
+                      className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3.5 text-xs space-y-1">
+                    <p className="text-cyan-300 font-semibold">
+                      Validation Result: {inspectSub.validation_status.replace(/_/g, " ")} (
+                      {Math.round((inspectSub.validation_confidence || 0) * 100)}%)
+                    </p>
+                    <p className="text-slate-300">{inspectSub.validation_message}</p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-semibold text-slate-300 mb-1.5">Extracted Text Preview</p>
+                    <pre className="max-h-52 overflow-y-auto rounded-xl bg-black/45 border border-white/10 p-3 text-[11px] font-mono text-slate-200 whitespace-pre-wrap">
+                      {inspectSub.extracted_text || "(No embedded text extracted — inspect PDF directly.)"}
+                    </pre>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewSubmissionPdf(inspectSub.preview_url)}
+                    className="btn-secondary text-xs py-2 px-4 self-start inline-flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Open Full PDF Preview
+                  </button>
+
+                  {inspectSub.submission_status === "pending_review" ||
+                  inspectSub.submission_status === "under_review" ? (
+                    <div className="space-y-3 pt-3 border-t border-white/10">
+                      <textarea
+                        rows={2}
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        placeholder="Rejection reason (required if rejecting)..."
+                        className="input-futuristic text-xs"
+                      />
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleRejectSubmission(inspectSub.id)}
+                          className="px-4 py-2 rounded-xl bg-orange-500/20 border border-orange-400/40 text-orange-200 text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <XCircle className="w-4 h-4" /> Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApproveSubmission(inspectSub.id)}
+                          className="px-4 py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/45 text-emerald-100 text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <CheckCircle2 className="w-4 h-4" /> Approve &amp; Publish
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400">
+                      Status: <strong className="capitalize text-white">{inspectSub.submission_status}</strong>
+                      {inspectSub.rejection_reason ? ` · Reason: ${inspectSub.rejection_reason}` : ""}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* QUESTION BANK REVIEW */}
         {tab === "questions" && (
           <div className="space-y-3">
@@ -1304,6 +1598,45 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
+        {/* AUDIT LOGS */}
+        {tab === "audit" && (
+          <div className="glass-card p-6 space-y-4 overflow-x-auto">
+            <h3 className="font-display font-semibold text-white flex items-center gap-2">
+              <ScrollText className="w-5 h-5 text-amber-300" /> Administrator &amp; Security Audit Logs
+            </h3>
+            {auditLogs.length === 0 ? (
+              <p className="text-xs text-slate-400">No audit events recorded yet.</p>
+            ) : (
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-400 border-b border-white/10">
+                  <tr>
+                    <th className="py-2 pr-3">Timestamp</th>
+                    <th className="py-2 px-3">Actor</th>
+                    <th className="py-2 px-3">Action</th>
+                    <th className="py-2 px-3">Entity</th>
+                    <th className="py-2 pl-3">IP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {auditLogs.map((a) => (
+                    <tr key={a.id}>
+                      <td className="py-2 pr-3 text-slate-400 whitespace-nowrap">
+                        {a.created_at?.slice(0, 19).replace("T", " ")}
+                      </td>
+                      <td className="py-2 px-3 text-white font-medium">{a.actor_name}</td>
+                      <td className="py-2 px-3 font-mono text-electric-400">{a.action}</td>
+                      <td className="py-2 px-3 text-slate-300">
+                        {a.entity_type} {a.entity_id ? `#${a.entity_id}` : ""}
+                      </td>
+                      <td className="py-2 pl-3 font-mono text-slate-500">{a.ip_address || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
         {/* CURRICULUM */}
         {tab === "curriculum" && (
           <form onSubmit={handleAddChapter} className="max-w-lg glass-card p-6 space-y-4">
@@ -1324,6 +1657,6 @@ export const AdminDashboardPage: React.FC = () => {
           </form>
         )}
       </div>
-    </AppShell>
+    </AdminShell>
   );
 };

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai.recommender import regenerate_study_recommendations
-from app.api.deps import get_current_user
+from app.api.deps import require_student
 from app.database import get_db
 from app.models.analytics import StudyRecommendation
 from app.models.curriculum import Chapter, Subject
@@ -15,17 +15,17 @@ router = APIRouter(prefix="/analytics", tags=["Analytics & Recommendations"])
 
 
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def dashboard(db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     return get_dashboard_summary(db, current_user.id)
 
 
 @router.get("/performance")
-def performance(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def performance(db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     return get_full_analytics(db, current_user.id)
 
 
 @router.get("/recommendations")
-def recommendations(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def recommendations(db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     recs = (
         db.query(StudyRecommendation)
         .filter(StudyRecommendation.student_id == current_user.id)
@@ -60,13 +60,13 @@ def recommendations(db: Session = Depends(get_db), current_user: User = Depends(
 
 
 @router.post("/recommendations/refresh")
-def refresh_recommendations(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def refresh_recommendations(db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     regenerate_study_recommendations(db, current_user.id)
     return recommendations(db, current_user)
 
 
 @router.patch("/recommendations/{rec_id}/toggle")
-def toggle_recommendation(rec_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def toggle_recommendation(rec_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_student)):
     rec = (
         db.query(StudyRecommendation)
         .filter(StudyRecommendation.id == rec_id, StudyRecommendation.student_id == current_user.id)

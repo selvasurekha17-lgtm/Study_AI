@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import require_student
 from app.database import get_db
 from app.models.platform import StudentReview
 from app.models.user import User
@@ -40,7 +40,7 @@ class CreateReviewRequest(BaseModel):
 @router.get("/mine")
 def my_reviews(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     rows = (
         db.query(StudentReview)
@@ -66,7 +66,7 @@ def my_reviews(
 def submit_review(
     payload: CreateReviewRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     cat = payload.category.lower().strip().replace(" ", "_").replace("&", "").replace("__", "_")
     if cat not in ALLOWED_CATEGORIES:

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, ai, analytics, auth, chatbot, curriculum, games, reviews, tests, version
+from app.api import admin, ai, analytics, auth, chatbot, contributions, curriculum, games, notifications, reviews, tests, version
 from app.config import settings
 from app.core.rate_limit import RateLimitMiddleware
 from app.database import Base, SessionLocal, engine
@@ -43,13 +43,17 @@ app = FastAPI(
 
 # Security & CORS middleware
 app.add_middleware(RateLimitMiddleware, requests_per_minute=settings.RATE_LIMIT_PER_MINUTE)
-app.add_middleware(
-    CORSMiddleware,
+cors_kwargs = dict(
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+if settings.ENVIRONMENT == "development":
+    # Allow localhost / 127.0.0.1 dev servers on any port (e.g., 5173, 5174, 3000)
+    cors_kwargs["allow_origin_regex"] = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+app.add_middleware(CORSMiddleware, **cors_kwargs)
 
 
 @app.middleware("http")
@@ -79,6 +83,8 @@ prefix = settings.API_V1_PREFIX
 app.include_router(auth.router, prefix=prefix)
 app.include_router(ai.router, prefix=prefix)
 app.include_router(chatbot.router, prefix=prefix)
+app.include_router(contributions.router, prefix=prefix)
+app.include_router(notifications.router, prefix=prefix)
 app.include_router(curriculum.router, prefix=prefix)
 app.include_router(tests.router, prefix=prefix)
 app.include_router(analytics.router, prefix=prefix)

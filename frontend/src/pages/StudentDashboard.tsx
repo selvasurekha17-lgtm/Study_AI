@@ -105,6 +105,9 @@ export const StudentDashboard: React.FC = () => {
                 <Gamepad2 className="w-4 h-4" />
                 Formula Games
               </Link>
+              <Link to="/contribute" className="btn-secondary text-sm">
+                Contribute a Paper
+              </Link>
             </div>
           </div>
 

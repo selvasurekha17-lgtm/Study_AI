@@ -13,10 +13,14 @@ import type {
 
 export const api = {
   // Auth
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, remember_me = false) =>
     apiRequest<{ access_token: string; user: User }>("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, remember_me }),
+    }),
+  refreshSession: () =>
+    apiRequest<{ access_token: string; remember_me: boolean; user: User }>("/auth/refresh", {
+      method: "POST",
     }),
   register: (payload: {
     full_name: string;
@@ -200,6 +204,47 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  // Student Question Paper Contributions & Approved Repository
+  submitQuestionPaper: (formData: FormData) =>
+    apiRequest<any>("/question-papers/submit", { method: "POST", body: formData }),
+  myQuestionPaperSubmissions: () => apiRequest<any[]>("/question-papers/my-submissions"),
+  listApprovedRepository: (filters?: {
+    subject_id?: number;
+    academic_year?: number;
+    exam_type?: string;
+  }) => {
+    const p = new URLSearchParams();
+    if (filters?.subject_id) p.set("subject_id", String(filters.subject_id));
+    if (filters?.academic_year) p.set("academic_year", String(filters.academic_year));
+    if (filters?.exam_type) p.set("exam_type", filters.exam_type);
+    const qs = p.toString();
+    return apiRequest<any[]>(`/question-papers/repository${qs ? `?${qs}` : ""}`);
+  },
+
+  // Persistent In-App Notifications
+  getNotifications: (limit = 25) => apiRequest<any[]>(`/notifications?limit=${limit}`),
+  getUnreadNotificationsCount: () =>
+    apiRequest<{ unread_count: number }>("/notifications/unread-count"),
+  markNotificationRead: (id: number) =>
+    apiRequest<any>(`/notifications/${id}/read`, { method: "POST" }),
+  markAllNotificationsRead: () =>
+    apiRequest<any>("/notifications/read-all", { method: "POST" }),
+
+  // Admin Question Paper Approvals
+  adminPendingPaperSubmissions: (statusFilter = "pending_review") =>
+    apiRequest<{ pending_count: number; submissions: any[] }>(
+      `/admin/question-papers/pending?status_filter=${encodeURIComponent(statusFilter)}`
+    ),
+  adminGetPaperSubmission: (id: number) =>
+    apiRequest<any>(`/admin/question-papers/${id}`),
+  adminApprovePaperSubmission: (id: number) =>
+    apiRequest<any>(`/admin/question-papers/${id}/approve`, { method: "POST" }),
+  adminRejectPaperSubmission: (id: number, rejection_reason: string) =>
+    apiRequest<any>(`/admin/question-papers/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ rejection_reason }),
+    }),
+
   // Version History & Syllabus Monitoring
   currentVersion: () => apiRequest<any>("/versions/current"),
   adminAppVersions: () => apiRequest<any>("/versions/app"),
@@ -214,7 +259,16 @@ export const api = {
 
   // Admin
   adminOverview: () => apiRequest<any>("/admin/overview"),
-  adminStudents: () => apiRequest<any[]>("/admin/students"),
+  adminStudents: (search?: string) => {
+    const qs = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+    return apiRequest<any[]>(`/admin/students${qs}`);
+  },
+  adminSetStudentStatus: (studentId: number, is_active: boolean) =>
+    apiRequest<any>(`/admin/students/${studentId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active }),
+    }),
+  adminAuditLogs: (limit = 100) => apiRequest<any[]>(`/admin/audit-logs?limit=${limit}`),
   adminActivity: () => apiRequest<any>("/admin/activity"),
   adminPerformanceAnalytics: () => apiRequest<any>("/admin/performance-analytics"),
   adminGameAnalytics: () => apiRequest<any>("/admin/game-analytics"),

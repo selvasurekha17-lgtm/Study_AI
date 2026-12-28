@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Sparkles } from "lucide-react";
@@ -6,24 +6,31 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { user, loading, login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPw, setShowPw] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!loading && user) {
+      navigate(user.role === "admin" ? "/admin" : "/dashboard", { replace: true });
+    }
+  }, [loading, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      const user = await login(email, password);
-      toast.push(`Welcome back, ${user.full_name}!`, "success");
-      navigate(user.role === "admin" ? "/admin" : "/dashboard");
+      const signedIn = await login(email, password, rememberMe);
+      toast.push(`Welcome back, ${signedIn.full_name}!`, "success");
+      navigate(signedIn.role === "admin" ? "/admin" : "/dashboard", { replace: true });
     } catch (err: any) {
       setError(err.message || "Unable to sign in.");
     } finally {
@@ -97,6 +104,17 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none pt-1">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              data-testid="remember-me-checkbox"
+              className="w-4 h-4 rounded accent-electric-500 border-white/20 bg-navy-950"
+            />
+            <span>Remember me (keep me signed in on this device)</span>
+          </label>
 
           <button type="submit" disabled={submitting} className="btn-primary w-full py-3 mt-2">
             {submitting ? "Signing in..." : "Sign In"}

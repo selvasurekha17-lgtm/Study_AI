@@ -46,6 +46,15 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+def require_student(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != UserRole.STUDENT.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Student access required. Administrators cannot access student examination routes.",
+        )
+    return current_user
+
+
 def log_audit(
     db: Session,
     actor_user_id: int | None,

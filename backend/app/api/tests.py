@@ -12,7 +12,7 @@ from app.ai.answer_key_service import ensure_descriptive_ai_rubric, ensure_mcq_a
 from app.ai.evaluator import evaluate_answer
 from app.ai.image_preprocess import preprocess_handwritten_pages
 from app.ai.ocr_service import extract_text_from_uploaded_answer
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_student
 from app.config import settings
 from app.core.uploads import ALLOWED_ANSWER_EXTENSIONS, save_validated_upload
 from app.database import get_db
@@ -49,7 +49,7 @@ def _get_student_test(db: Session, test_id: int, student_id: int) -> Test:
 def generate_test(
     payload: GenerateTestRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = generate_student_test(
         db=db,
@@ -82,7 +82,7 @@ def generate_test(
 @router.get("")
 def list_tests(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     tests = (
         db.query(Test)
@@ -117,7 +117,7 @@ def list_tests(
 def get_test_session(
     test_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = _get_student_test(db, test_id, current_user.id)
     subject = db.query(Subject).filter(Subject.id == test.subject_id).first()
@@ -290,7 +290,7 @@ def save_answer(
     test_id: int,
     payload: SaveAnswerRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = db.query(Test).filter(Test.id == test_id, Test.student_id == current_user.id).first()
     if not test:
@@ -317,7 +317,7 @@ async def upload_handwritten_answer(
     test_question_id: int | None = None,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = db.query(Test).filter(Test.id == test_id, Test.student_id == current_user.id).first()
     if not test:
@@ -443,7 +443,7 @@ def verify_ocr_text(
     image_id: int,
     payload: VerifyOCRRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     img = db.query(AnswerImage).filter(AnswerImage.id == image_id, AnswerImage.student_id == current_user.id).first()
     if not img:
@@ -461,7 +461,7 @@ def verify_ocr_text(
 def delete_answer_image(
     image_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     img = db.query(AnswerImage).filter(AnswerImage.id == image_id, AnswerImage.student_id == current_user.id).first()
     if not img:
@@ -489,7 +489,7 @@ def submit_test(
     test_id: int,
     payload: SubmitTestRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = (
         db.query(Test)
@@ -662,7 +662,7 @@ def submit_test(
 def get_test_results(
     test_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_student),
 ):
     test = _get_student_test(db, test_id, current_user.id)
     if test.status != "evaluated":

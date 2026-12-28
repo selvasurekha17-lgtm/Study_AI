@@ -20,12 +20,15 @@ import { GamePlayPage } from "./pages/GamePlayPage";
 import { BrainBreakPage } from "./pages/BrainBreakPage";
 import { TestHistoryPage } from "./pages/TestHistoryPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { ContributePaperPage } from "./pages/ContributePaperPage";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 
-const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+const StudentRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
+  // Administrators must use the separate Admin Console, never student exam routes
+  if (user.role === "admin") return <Navigate to="/admin" replace />;
   return children;
 };
 
@@ -45,21 +48,22 @@ const AppRoutes: React.FC = () => (
     <Route path="/register" element={<RegisterPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-    {/* Protected Student Routes */}
-    <Route path="/dashboard" element={<ProtectedRoute><StudentDashboard /></ProtectedRoute>} />
-    <Route path="/subjects" element={<ProtectedRoute><SubjectsPage /></ProtectedRoute>} />
-    <Route path="/practice-tests" element={<ProtectedRoute><TestGeneratorPage /></ProtectedRoute>} />
-    <Route path="/exam/:testId" element={<ProtectedRoute><ExamInterfacePage /></ProtectedRoute>} />
-    <Route path="/results/:testId" element={<ProtectedRoute><TestResultsPage /></ProtectedRoute>} />
-    <Route path="/performance" element={<ProtectedRoute><PerformancePage /></ProtectedRoute>} />
-    <Route path="/recommendations" element={<ProtectedRoute><RecommendationsPage /></ProtectedRoute>} />
-    <Route path="/games" element={<ProtectedRoute><GamesHubPage /></ProtectedRoute>} />
-    <Route path="/games/brain-break" element={<ProtectedRoute><BrainBreakPage /></ProtectedRoute>} />
-    <Route path="/games/play/:subjectId" element={<ProtectedRoute><GamePlayPage /></ProtectedRoute>} />
-    <Route path="/history" element={<ProtectedRoute><TestHistoryPage /></ProtectedRoute>} />
-    <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+    {/* Strictly Student-Only Routes */}
+    <Route path="/dashboard" element={<StudentRoute><StudentDashboard /></StudentRoute>} />
+    <Route path="/subjects" element={<StudentRoute><SubjectsPage /></StudentRoute>} />
+    <Route path="/practice-tests" element={<StudentRoute><TestGeneratorPage /></StudentRoute>} />
+    <Route path="/exam/:testId" element={<StudentRoute><ExamInterfacePage /></StudentRoute>} />
+    <Route path="/results/:testId" element={<StudentRoute><TestResultsPage /></StudentRoute>} />
+    <Route path="/performance" element={<StudentRoute><PerformancePage /></StudentRoute>} />
+    <Route path="/recommendations" element={<StudentRoute><RecommendationsPage /></StudentRoute>} />
+    <Route path="/games" element={<StudentRoute><GamesHubPage /></StudentRoute>} />
+    <Route path="/games/brain-break" element={<StudentRoute><BrainBreakPage /></StudentRoute>} />
+    <Route path="/games/play/:subjectId" element={<StudentRoute><GamePlayPage /></StudentRoute>} />
+    <Route path="/history" element={<StudentRoute><TestHistoryPage /></StudentRoute>} />
+    <Route path="/contribute" element={<StudentRoute><ContributePaperPage /></StudentRoute>} />
+    <Route path="/profile" element={<StudentRoute><ProfilePage /></StudentRoute>} />
 
-    {/* Protected Admin Console */}
+    {/* Protected Admin Console (Separate Experience) */}
     <Route path="/admin/login" element={<LoginPage />} />
     <Route path="/admin" element={<AdminRoute><AdminDashboardPage /></AdminRoute>} />
 

@@ -67,8 +67,8 @@ class TestNewFeaturesEndToEnd(unittest.TestCase):
         self.assertEqual(ra.status_code, 200)
         self.assertEqual(rb.status_code, 200)
         self.assertEqual(ra.json()["title"], "I'm Lottie Buddy!")
-        self.assertIn("Hi, Priya!", ra.json()["greeting"])
-        self.assertIn("Hi, Rohan!", rb.json()["greeting"])
+        self.assertIn("Welcome, Priya!", ra.json()["greeting"])
+        self.assertIn("Welcome, Rohan!", rb.json()["greeting"])
         self.assertNotIn("Surekha", ra.json()["greeting"])
         self.assertEqual(len(ra.json()["subjects"]), 6)
 

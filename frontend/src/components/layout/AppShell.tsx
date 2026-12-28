@@ -5,12 +5,12 @@ import {
   BookOpen,
   ClipboardList,
   Compass,
+  FileUp,
   Gamepad2,
   History,
   LayoutDashboard,
   LogOut,
   Menu,
-  Shield,
   Sparkles,
   UserCircle,
   X,
@@ -18,6 +18,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { cn } from "../../utils/cn";
 import { LottieBuddy } from "../chatbot/LottieBuddy";
+import { NotificationBell } from "../ui/NotificationBell";
 
 export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> = ({
   children,
@@ -35,6 +36,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> =
     { to: "/recommendations", label: "Study Recommendations", icon: Compass },
     { to: "/games", label: "Formula Games", icon: Gamepad2 },
     { to: "/history", label: "Test History", icon: History },
+    { to: "/contribute", label: "Contribute Paper", icon: FileUp },
     { to: "/profile", label: "Profile", icon: UserCircle },
   ];
 
@@ -46,7 +48,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> =
   const sidebarContent = (
     <div className="flex flex-col h-full">
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-        <Link to={user?.role === "admin" ? "/admin" : "/dashboard"} className="flex items-center gap-2.5">
+        <Link to="/dashboard" className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-electric-500 to-neon-purple flex items-center justify-center shadow-glow">
             <Sparkles className="w-4 h-4 text-white" />
           </div>
@@ -90,24 +92,6 @@ export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> =
             </NavLink>
           );
         })}
-
-        {user?.role === "admin" && (
-          <NavLink
-            to="/admin"
-            onClick={() => setSidebarOpen(false)}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all mt-3",
-                isActive
-                  ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
-                  : "text-amber-300/80 hover:text-amber-200 hover:bg-amber-500/10 border border-amber-500/20"
-              )
-            }
-          >
-            <Shield className="w-4 h-4 shrink-0" />
-            <span>Admin Console</span>
-          </NavLink>
-        )}
       </nav>
 
       <div className="p-3 border-t border-white/10 space-y-2">
@@ -167,6 +151,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; title?: string }> =
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            <NotificationBell onSelectNotification={() => navigate("/contribute")} />
             {user?.profile && (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs">
                 <span className="text-amber-400 font-semibold">{user.profile.total_xp} XP</span>

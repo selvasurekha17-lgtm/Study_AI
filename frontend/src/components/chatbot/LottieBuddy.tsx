@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Lottie } from "lottie-react";
 import {
   AlertTriangle,
   History,
@@ -14,6 +13,7 @@ import { AnimatePresence, motion } from "motion/react";
 import bundledRobotData from "../../assets/lottie/lottie-buddy.json";
 import { DecryptedText } from "../animations/DecryptedText";
 import { SlingButton } from "../animations/SlingButton";
+import { LottieBuddyMascot } from "./LottieBuddyMascot";
 import { api } from "../../api/endpoints";
 import { API_BASE_URL } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -143,7 +143,7 @@ export const LottieBuddy: React.FC = () => {
   }, [user?.full_name]);
 
   const greetingText = useMemo(
-    () => `Hi, ${studentDisplayName}! I'm Lottie Buddy. How can I help you today?`,
+    () => `Welcome, ${studentDisplayName}! I'm Lottie Buddy. How can I help you today?`,
     [studentDisplayName]
   );
 
@@ -286,13 +286,12 @@ export const LottieBuddy: React.FC = () => {
         transition={reducedMotion ? undefined : { repeat: Infinity, duration: 3.2, ease: "easeInOut" }}
         className={`fixed bottom-5 right-5 z-40 w-[68px] h-[68px] rounded-full bg-navy-950/90 backdrop-blur-md border border-electric-400/50 shadow-glow ring-2 ${STATE_RING[botState]} hover:scale-105 active:scale-95 transition-transform flex items-center justify-center overflow-visible`}
       >
-        <div className="w-[56px] h-[56px] flex items-center justify-center pointer-events-none">
-          <Lottie
-            src={lottieData}
-            loop={!reducedMotion}
-            autoplay={!reducedMotion}
+        <div className="w-[58px] h-[58px] flex items-center justify-center pointer-events-none">
+          <LottieBuddyMascot
+            size={58}
+            lottieData={lottieData}
             speed={reducedMotion ? 0.3 : 1}
-            style={{ width: 56, height: 56 }}
+            reducedMotion={reducedMotion}
           />
         </div>
         {!open && (
@@ -317,12 +316,11 @@ export const LottieBuddy: React.FC = () => {
                 <div
                   className={`w-12 h-12 rounded-2xl bg-navy-950/90 border border-electric-400/40 ring-2 ${STATE_RING[botState]} flex items-center justify-center overflow-hidden shrink-0`}
                 >
-                  <Lottie
-                    src={lottieData}
-                    loop={!reducedMotion}
-                    autoplay={!reducedMotion}
+                  <LottieBuddyMascot
+                    size={44}
+                    lottieData={lottieData}
                     speed={reducedMotion ? 0.3 : STATE_SPEED[botState] ?? 1}
-                    style={{ width: 44, height: 44 }}
+                    reducedMotion={reducedMotion}
                   />
                 </div>
                 <div className="min-w-0">
@@ -482,8 +480,16 @@ export const LottieBuddy: React.FC = () => {
             ) : (
               <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
                 {/* Single Automatic Greeting Banner (Never duplicated on re-render, never asks for name) */}
-                <div className="rounded-2xl bg-gradient-to-br from-electric-500/15 to-neon-purple/15 border border-electric-400/25 p-3.5 text-xs text-slate-100 leading-relaxed">
-                  {greetingText}
+                <div className="rounded-2xl bg-gradient-to-br from-electric-500/15 to-neon-purple/15 border border-electric-400/25 p-3.5 text-xs text-slate-100 leading-relaxed flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full border border-cyan-400/40 bg-navy-950/90 overflow-hidden shrink-0 aspect-square flex items-center justify-center">
+                    <LottieBuddyMascot
+                      size={42}
+                      lottieData={lottieData}
+                      speed={reducedMotion ? 0.3 : 1}
+                      reducedMotion={reducedMotion}
+                    />
+                  </div>
+                  <span>{greetingText}</span>
                 </div>
 
                 {loadingConv && (

@@ -67,7 +67,7 @@ def chatbot_meta(
         "subtitle": "Your AI Study Companion",
         "student_name": current_user.full_name,
         "student_first_name": first,
-        "greeting": f"Hi, {first}! I'm Lottie Buddy. How can I help you today?",
+        "greeting": f"Welcome, {first}! I'm Lottie Buddy. How can I help you today?",
         "subjects": list(SUPPORTED_SUBJECTS),
         "gemini_configured": bool((settings.GEMINI_API_KEY or "").strip()),
         "model": settings.GEMINI_MODEL,

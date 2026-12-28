@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload
@@ -19,6 +20,7 @@ from app.config import BASE_DIR, settings
 from app.core.uploads import ALLOWED_PAPER_EXTENSIONS, save_validated_upload
 from app.database import get_db
 from app.models.chatbot import ChatConversation, ChatMessage
+from app.models.contributions import Notification, QuestionPaperSubmission
 from app.models.curriculum import Chapter, Subject
 from app.models.evaluation import Evaluation
 from app.models.exam import StudentAnswer, Test
@@ -59,6 +61,12 @@ def admin_overview(
     _admin: User = Depends(require_admin),
 ):
     total_students = db.query(User).filter(User.role == UserRole.STUDENT.value).count()
+    active_students = (
+        db.query(User)
+        .filter(User.role == UserRole.STUDENT.value, User.is_active.is_(True))
+        .count()
+    )
+    inactive_students = max(0, total_students - active_students)
     total_tests = db.query(Test).filter(Test.status == "evaluated").count()
     total_questions = db.query(Question).count()
     approved_questions = db.query(Question).filter(Question.status == "approved").count()
@@ -76,8 +84,16 @@ def admin_overview(
         .count()
     )
     total_reviews = db.query(StudentReview).count()
+    pending_contributions = (
+        db.query(QuestionPaperSubmission)
+        .filter(QuestionPaperSubmission.submission_status.in_(["pending_review", "under_review"]))
+        .count()
+    )
     return {
         "total_students": total_students,
+        "active_students": active_students,
+        "inactive_students": inactive_students,
+        "pending_contributions": pending_contributions,
         "total_tests_evaluated": total_tests,
         "average_platform_score": round(float(avg_score_val or 0.0), 1),
         "total_questions": total_questions,
@@ -105,14 +121,20 @@ def admin_overview(
 
 
 @router.get("/students")
-def list_students(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
-    students = (
+def list_students(
+    search: str | None = None,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    q = (
         db.query(User)
         .options(joinedload(User.student_profile))
         .filter(User.role == UserRole.STUDENT.value)
-        .order_by(User.created_at.desc())
-        .all()
     )
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        q = q.filter((User.full_name.ilike(like)) | (User.email.ilike(like)))
+    students = q.order_by(User.created_at.desc()).all()
     out = []
     for s in students:
         tests_cnt = db.query(Test).filter(Test.student_id == s.id, Test.status == "evaluated").count()
@@ -136,6 +158,72 @@ def list_students(db: Session = Depends(get_db), _admin: User = Depends(require_
             }
         )
     return out
+
+
+class AdminStudentStatusRequest(BaseModel):
+    is_active: bool
+
+
+@router.patch("/students/{student_id}/status")
+def set_student_active_status(
+    student_id: int,
+    payload: AdminStudentStatusRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    student = (
+        db.query(User)
+        .filter(User.id == student_id, User.role == UserRole.STUDENT.value)
+        .first()
+    )
+    if not student:
+        raise HTTPException(status_code=404, detail="Student account not found.")
+    student.is_active = bool(payload.is_active)
+    if not student.is_active:
+        from app.models.user import RefreshTokenSession
+
+        now = datetime.now(timezone.utc)
+        db.query(RefreshTokenSession).filter(
+            RefreshTokenSession.user_id == student.id,
+            RefreshTokenSession.revoked_at.is_(None),
+        ).update({RefreshTokenSession.revoked_at: now})
+    db.commit()
+    log_audit(
+        db,
+        admin.id,
+        "student_account_status_changed",
+        "user",
+        student.id,
+        {"is_active": student.is_active},
+        request,
+    )
+    return {"id": student.id, "email": student.email, "is_active": student.is_active}
+
+
+@router.get("/audit-logs")
+def admin_audit_logs(
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    safe_limit = max(1, min(300, limit))
+    rows = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(safe_limit).all()
+    user_map = {u.id: u.full_name for u in db.query(User).all()}
+    return [
+        {
+            "id": a.id,
+            "actor_user_id": a.actor_user_id,
+            "actor_name": user_map.get(a.actor_user_id, "System") if a.actor_user_id else "System",
+            "action": a.action,
+            "entity_type": a.entity_type,
+            "entity_id": a.entity_id,
+            "details": a.details,
+            "ip_address": a.ip_address,
+            "created_at": a.created_at.isoformat() if a.created_at else None,
+        }
+        for a in rows
+    ]
 
 
 @router.post("/subjects")
@@ -1060,4 +1148,268 @@ def admin_system_monitoring(
         "active_lottie_version": active_lottie.version_number if active_lottie else None,
         "active_syllabus_status": active_syllabus.update_status if active_syllabus else "pending_check",
         "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# ==============================================================================
+# ADMIN STUDENT QUESTION PAPER APPROVAL WORKFLOW
+# ==============================================================================
+
+class AdminRejectPaperRequest(BaseModel):
+    rejection_reason: str = Field(min_length=3, max_length=1500)
+
+
+def _serialize_admin_submission(
+    s: QuestionPaperSubmission,
+    student: User | None,
+    reviewer: User | None,
+    include_text: bool = False,
+) -> dict:
+    data = {
+        "id": s.id,
+        "student_id": s.student_id,
+        "student_name": student.full_name if student else f"Student #{s.student_id}",
+        "student_email": student.email if student else "",
+        "subject_id": s.subject_id,
+        "subject_name": s.subject_name,
+        "academic_year": s.academic_year,
+        "class_level": s.class_level,
+        "exam_type": s.exam_type,
+        "title": s.title,
+        "description": s.description,
+        "original_filename": s.original_filename,
+        "file_size_bytes": s.file_size_bytes,
+        "file_hash": s.file_hash[:16],
+        "detected_subject": s.detected_subject,
+        "detected_class": s.detected_class,
+        "validation_status": s.validation_status,
+        "validation_confidence": round(float(s.validation_confidence or 0.0), 2),
+        "validation_message": s.validation_message,
+        "submission_status": s.submission_status,
+        "approved_paper_id": s.approved_paper_id,
+        "reviewed_by_name": reviewer.full_name if reviewer else None,
+        "reviewed_at": s.reviewed_at.isoformat() if s.reviewed_at else None,
+        "rejection_reason": s.rejection_reason,
+        "created_at": s.created_at.isoformat() if s.created_at else None,
+        "preview_url": f"/api/v1/admin/question-papers/{s.id}/file",
+    }
+    if include_text:
+        data["extracted_text"] = s.extracted_text or ""
+    return data
+
+
+@router.get("/question-papers/pending")
+def admin_list_student_paper_submissions(
+    status_filter: str = "pending_review",
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    q = db.query(QuestionPaperSubmission)
+    sf = (status_filter or "pending_review").strip().lower()
+    if sf == "pending_review":
+        q = q.filter(QuestionPaperSubmission.submission_status.in_(["pending_review", "under_review"]))
+    elif sf in ("approved", "rejected", "under_review"):
+        q = q.filter(QuestionPaperSubmission.submission_status == sf)
+    rows = q.order_by(QuestionPaperSubmission.created_at.desc()).all()
+    users = {u.id: u for u in db.query(User).all()}
+    pending_count = (
+        db.query(QuestionPaperSubmission)
+        .filter(QuestionPaperSubmission.submission_status.in_(["pending_review", "under_review"]))
+        .count()
+    )
+    return {
+        "pending_count": pending_count,
+        "submissions": [
+            _serialize_admin_submission(
+                r,
+                users.get(r.student_id),
+                users.get(r.reviewed_by_id) if r.reviewed_by_id else None,
+            )
+            for r in rows
+        ],
+    }
+
+
+@router.get("/question-papers/{submission_id}")
+def admin_get_student_paper_submission(
+    submission_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    sub = db.query(QuestionPaperSubmission).filter(QuestionPaperSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    student = db.query(User).filter(User.id == sub.student_id).first()
+    reviewer = db.query(User).filter(User.id == sub.reviewed_by_id).first() if sub.reviewed_by_id else None
+    return _serialize_admin_submission(sub, student, reviewer, include_text=True)
+
+
+@router.get("/question-papers/{submission_id}/file")
+def admin_preview_student_paper_pdf(
+    submission_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    sub = db.query(QuestionPaperSubmission).filter(QuestionPaperSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    path = Path(sub.file_path).resolve()
+    if not str(path).startswith(str(settings.upload_path.resolve())) or not path.exists():
+        raise HTTPException(status_code=404, detail="Stored PDF file is missing.")
+    return FileResponse(str(path), media_type="application/pdf", filename=sub.original_filename)
+
+
+@router.post("/question-papers/{submission_id}/approve")
+def admin_approve_student_paper(
+    submission_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    sub = db.query(QuestionPaperSubmission).filter(QuestionPaperSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.submission_status == "approved" or sub.approved_paper_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="This submission has already been approved and published to the central repository.",
+        )
+    if sub.submission_status not in ("pending_review", "under_review"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot approve a submission with status '{sub.submission_status}'.",
+        )
+    if sub.validation_status not in ("valid", "needs_manual_review"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Submission failed validation ({sub.validation_status}) and cannot be approved.",
+        )
+
+    pdf_path = Path(sub.file_path).resolve()
+    if not str(pdf_path).startswith(str(settings.upload_path.resolve())) or not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="Submission PDF file does not exist on disk.")
+
+    now = datetime.now(timezone.utc)
+    paper_type_map = {
+        "CBSE Board Examination": "previous_year",
+        "Model Examination": "sample_paper",
+        "School Examination": "school_exam",
+        "Other": "supplementary",
+    }
+
+    try:
+        paper = QuestionPaper(
+            title=sub.title,
+            subject_id=sub.subject_id,
+            class_level=12,
+            academic_year=sub.academic_year,
+            paper_type=paper_type_map.get(sub.exam_type, "supplementary"),
+            source_reference=f"Student Contributed ({sub.exam_type}, {sub.academic_year}) — Approved #{sub.id}",
+            original_filename=sub.original_filename,
+            stored_file_path=str(pdf_path),
+            file_size_bytes=sub.file_size_bytes,
+            extracted_raw_text=sub.extracted_text,
+            extraction_status="approved",
+            is_demo=False,
+            uploaded_by_id=sub.student_id,
+        )
+        db.add(paper)
+        db.flush()
+
+        sub.submission_status = "approved"
+        sub.approved_paper_id = paper.id
+        sub.reviewed_by_id = admin.id
+        sub.reviewed_at = now
+        sub.rejection_reason = None
+
+        db.add(
+            Notification(
+                recipient_id=sub.student_id,
+                notification_type="paper_approved",
+                title="Question Paper Approved!",
+                message=(
+                    f"Great news! Your contributed {sub.subject_name} ({sub.academic_year}) "
+                    f"question paper '{sub.title}' has been approved and is now available to all students."
+                ),
+                entity_type="question_paper_submission",
+                entity_id=sub.id,
+            )
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Approval transaction failed: {exc}")
+
+    log_audit(
+        db,
+        admin.id,
+        "student_paper_approved",
+        "question_paper_submission",
+        sub.id,
+        {"approved_paper_id": paper.id, "subject": sub.subject_name},
+        request,
+    )
+    return {
+        "submission_id": sub.id,
+        "submission_status": sub.submission_status,
+        "approved_paper_id": paper.id,
+        "reviewed_at": now.isoformat(),
+    }
+
+
+@router.post("/question-papers/{submission_id}/reject")
+def admin_reject_student_paper(
+    submission_id: int,
+    payload: AdminRejectPaperRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    reason = payload.rejection_reason.strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=400, detail="Please provide a clear rejection reason.")
+
+    sub = db.query(QuestionPaperSubmission).filter(QuestionPaperSubmission.id == submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.submission_status == "approved":
+        raise HTTPException(status_code=409, detail="Approved submissions cannot be rejected.")
+    if sub.submission_status == "rejected":
+        raise HTTPException(status_code=409, detail="This submission has already been rejected.")
+
+    now = datetime.now(timezone.utc)
+    sub.submission_status = "rejected"
+    sub.rejection_reason = reason
+    sub.reviewed_by_id = admin.id
+    sub.reviewed_at = now
+
+    db.add(
+        Notification(
+            recipient_id=sub.student_id,
+            notification_type="paper_rejected",
+            title="Question Paper Submission Rejected",
+            message=(
+                f"Your {sub.subject_name} ({sub.academic_year}) submission '{sub.title}' "
+                f"was not approved.\nReason: {reason}"
+            ),
+            entity_type="question_paper_submission",
+            entity_id=sub.id,
+        )
+    )
+    db.commit()
+
+    log_audit(
+        db,
+        admin.id,
+        "student_paper_rejected",
+        "question_paper_submission",
+        sub.id,
+        {"reason": reason[:200]},
+        request,
+    )
+    return {
+        "submission_id": sub.id,
+        "submission_status": sub.submission_status,
+        "rejection_reason": reason,
+        "reviewed_at": now.isoformat(),
     }
